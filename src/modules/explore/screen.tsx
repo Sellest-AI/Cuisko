@@ -107,6 +107,12 @@ export const ExploreScreen = ({ cuisine, style }: Props) => {
             )}
           </SafeAreaView>
         }
+        /**
+         * Off: FlashList 2 anchors the first visible cell by default, as a chat wants. Here a new
+         * set of cards replaces the old one, and the anchor scrolled the page down to keep a cell
+         * that is gone.
+         */
+        maintainVisibleContentPosition={{ disabled: true }}
         keyExtractor={(recipe) => recipe.id}
         numColumns={2}
         renderItem={({ item, index }) => (
@@ -118,6 +124,7 @@ export const ExploreScreen = ({ cuisine, style }: Props) => {
           >
             <CardRecipe
               title={item.title}
+              recyclingKey={item.id}
               subtitle={durationTextOf(item.minutes, tCommon("minute_unit")) || undefined}
               imageSrc={item.coverImageUrl ? { uri: item.coverImageUrl } : COVER_PLACEHOLDER}
               style={{ width: "100%", marginBottom: COLUMN_GAP }}

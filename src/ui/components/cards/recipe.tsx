@@ -18,6 +18,12 @@ type Props = {
   views?: number,
   /** A recipe still on its way: stripes and a spinner where the cover goes. */
   pending?: boolean,
+  /**
+   * Set it in a list that recycles its cells, to the recipe's id. A recycled card then clears its
+   * cover at once instead of fading the previous recipe's into the new one. Left out elsewhere, so a
+   * card whose meal is swapped in place still crossfades.
+   */
+  recyclingKey?: string,
   onPress?: () => void,
 }
 
@@ -52,13 +58,14 @@ const PendingCover = () => {
   );
 };
 
-export const CardRecipe = ({ style, imageSrc, title, subtitle, rating, views, pending, onPress }: Props) => {
+export const CardRecipe = ({ style, imageSrc, title, subtitle, rating, views, pending, recyclingKey, onPress }: Props) => {
   return (
     <Pressable style={{ ...styles.container, ...style }} onPress={onPress}>
       <View style={styles.imageCard}>
         {pending ? <PendingCover /> : (
           <Image
             source={imageSrc}
+            recyclingKey={recyclingKey}
             contentFit="cover"
             style={styles.imageCard}
           />
