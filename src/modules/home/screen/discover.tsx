@@ -93,7 +93,7 @@ export const Discover = ({ progress }: Props) => {
           <CircleCheckIcon size={ICON_SIZE + 1.5} color={colors.foreground} />
         </Animated.View>
       </View>
-      <Text.Base weight={600} color={theme.colors.muted}>
+      <Text.Base weight={600} color={theme.colors.foreground}>
         {t("Discover.label")}
       </Text.Base>
     </Pressable>

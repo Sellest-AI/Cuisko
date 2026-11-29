@@ -153,6 +153,12 @@ export const RecipesScreen = ({ style, initialQuery, initialFocus = false }: Pro
             {cells.length !== 0 && <Text.Lg>{t(isSearching ? "matches" : "yours")}</Text.Lg>}
           </SafeAreaView>
         }
+        /**
+         * Off: FlashList 2 anchors the first visible cell by default, as a chat wants. Here a new
+         * set of cards replaces the old one, and the anchor scrolled the page down to keep a cell
+         * that is gone.
+         */
+        maintainVisibleContentPosition={{ disabled: true }}
         keyExtractor={(cell) => cell.id ?? cell.key}
         getItemType={(cell) => (cell.id ? "recipe" : "import")}
         numColumns={2}
@@ -176,6 +182,7 @@ export const RecipesScreen = ({ style, initialQuery, initialFocus = false }: Pro
               ) : (
                 <CardRecipe
                   title={item.title}
+                  recyclingKey={item.id}
                   subtitle={tVocabulary(`Cuisines.${item.cuisine}`)}
                   imageSrc={item.coverImageUrl ? { uri: item.coverImageUrl } : COVER_PLACEHOLDER}
                   style={{ width: "100%", marginBottom: COLUMN_GAP }}
