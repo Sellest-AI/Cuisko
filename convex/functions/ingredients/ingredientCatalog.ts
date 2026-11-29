@@ -980,7 +980,7 @@ const GRAMS_PER_PIECE: Record<string, number> = {
   // A stalk, not the head — "2 branches de céleri", the way `garlic` is a clove.
   celery: 40,
   "chili-red": 15, "chili-birds-eye": 2, "scotch-bonnet": 10, "chinese-cabbage": 1000,
-  "chestnut-mushroom": 20, "snow-peas": 4, "little-gem": 100,
+  "chestnut-mushroom": 20, "snow-peas": 4, "little-gem": 100, pickles: 5,
   // A bunch, as "1 botte de cresson" means and as it is sold — unlike a herb, it is counted so.
   watercress: 125,
   // Fruits
@@ -988,9 +988,15 @@ const GRAMS_PER_PIECE: Record<string, number> = {
   mango: 200, kiwi: 75, peach: 150, pear: 180, plum: 65, apricot: 40, fig: 50, pomegranate: 280,
   grapefruit: 250, avocado: 200, clementine: 70, "prunes-dried": 10, strawberry: 15, cherry: 8,
   // Grains, meat, dairy, egg
-  baguette: 250, "tortilla-wrap": 60, "tortilla-corn": 30, "pizza-dough": 250, "puff-pastry": 230,
+  baguette: 250, "lasagna-sheets": 10, "tortilla-wrap": 60, "tortilla-corn": 30, "pizza-dough": 250, "puff-pastry": 230,
   "shortcrust-pastry": 230, "chicken-slices": 25, "turkey-slices": 25, merguez: 70,
-  "flavoured-yogurt": 125, "egg-whole": 50, "egg-yolk": 17, camembert: 250,
+  "flavoured-yogurt": 125, "plain-yogurt": 125, "egg-whole": 50, "egg-yolk": 17, "egg-white": 33,
+  camembert: 250, mozzarella: 125, "goat-cheese": 180,
+  // A single-serve portion, as "4 portions de fromage à tartiner" means — not the 200 g tub.
+  "cream-cheese": 18,
+  // A whole dry chorizo, as the paella's "1 chorizo" means; a deli slice is `GRAMS_PER_SLICE`.
+  chorizo: 225,
+  "chicken-wings": 100, "lamb-leg": 2000,
   "chicken-breast": 150, "duck-breast": 350, "pork-chop": 180, "sausage-pork": 80, "egg-noodles": 50,
   naan: 90, "burger-bun": 60, ciabatta: 250, "chicken-thigh-boneless": 100, "chicken-tenders": 35,
   // The whole leg, thigh and drumstick, as a French "cuisse" is sold: ~175 g of it comes off the
@@ -998,7 +1004,7 @@ const GRAMS_PER_PIECE: Record<string, number> = {
   "chicken-thigh": 250,
   // Fish and seafood — a raw peeled prawn, a whole fresh sardine, a salmon pavé as French shops
   // pack them, two to a 250 g tray.
-  shrimp: 15, sardines: 50, salmon: 125,
+  shrimp: 15, sardines: 50, salmon: 125, trout: 300, pollock: 100,
   // One of them out of the packet or the jar — a nori sheet, an olive.
   nori: 3, "olives-black": 4,
   // Whole birds — the weight on the label, carcass included (see `EDIBLE_SHARE`).
@@ -1006,7 +1012,9 @@ const GRAMS_PER_PIECE: Record<string, number> = {
   // A cube, as every recipe that calls for one means, and as the box is portioned.
   "bouillon-cube": 10, "vegetable-stock-cube": 10,
   // Sold by weight, written by the piece — "2 bay leaves", never "0.4g of bay leaf".
-  "bay-leaf": 0.2, "cinnamon-stick": 3, "star-anise": 0.5,
+  "bay-leaf": 0.2, "cinnamon-stick": 3, "star-anise": 0.5, cloves: 0.15, cardamom: 0.2, nutmeg: 5,
+  // A sugar cube, as "30 morceaux de sucre" means.
+  "white-sugar": 4,
   // A leaf, since the row's name counts leaves — "10 feuilles de curry", not ten sprigs.
   "curry-leaves": 0.2,
   // One tied bundle, as it is sold and as every recipe counts it.
@@ -1040,9 +1048,9 @@ const GRAMS_PER_SLICE: Record<string, number> = {
   "pork-belly": 60,
   // Cheese, one sandwich slice or one round of the log
   "cheddar-cheese": 30, emmental: 30, gruyere: 30, comte: 30, brie: 30, "goat-cheese": 20,
-  mozzarella: 25, gouda: 25,
+  mozzarella: 25, gouda: 25, "raclette-cheese": 20,
   // Rounds — "rondelles" of a fruit or vegetable
-  lemon: 10, lime: 7, tomato: 20, cucumber: 8,
+  lemon: 10, lime: 7, tomato: 20, cucumber: 8, "ginger-fresh": 3, "onion-red": 10,
 };
 
 /**
@@ -1079,7 +1087,8 @@ const GRAMS_PER_ML: Record<string, number> = {
   "white-wine-vinegar": 1.01, "sherry-vinegar": 1.01, "tamarind-paste": 1.2, sriracha: 1.1,
   mirin: 1.15, "curry-paste-green": 1.1, "sweet-chili-sauce": 1.25, "mango-chutney": 1.25,
   // Grated or chopped fresh, spooned loose — "1 tsp of grated ginger", "2 tbsp of parmesan".
-  "ginger-fresh": 0.5, parmesan: 0.35,
+  "ginger-fresh": 0.5, parmesan: 0.35, onion: 0.67, "chili-red": 0.5, "chili-birds-eye": 0.5, celery: 0.43,
+  pickles: 0.6, pineapple: 1.04, ricotta: 1.04,
   // Sweeteners
   "white-sugar": 0.85, "brown-sugar": 0.8, "powdered-sugar": 0.56, "vanilla-sugar": 0.85, honey: 1.42,
   "maple-syrup": 1.32, "agave-syrup": 1.37, "palm-sugar": 0.8,
@@ -1091,7 +1100,7 @@ const GRAMS_PER_ML: Record<string, number> = {
   // Seeds, nuts and pulses, spooned dry
   "chia-seeds": 0.65, "flax-seeds": 0.6, "sesame-seeds": 0.6, "poppy-seeds": 0.6,
   "sunflower-seeds": 0.55, "pumpkin-seeds": 0.55, "hemp-seeds": 0.5, "pine-nuts": 0.6,
-  "almonds-flaked": 0.4, peas: 0.6, "lentils-red": 0.8,
+  "almonds-flaked": 0.4, peanuts: 0.6, peas: 0.6, "lentils-red": 0.8,
   // Ground spices, and the two dried herbs that behave like them
   "black-pepper": 0.45, cinnamon: 0.45, cumin: 0.45, paprika: 0.46, turmeric: 0.5,
   "ginger-ground": 0.5, nutmeg: 0.5, "chili-powder": 0.5, "cayenne-pepper": 0.5,
