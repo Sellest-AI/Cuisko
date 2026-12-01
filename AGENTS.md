@@ -191,6 +191,10 @@ root file. `_components/` and `_hooks/` are that module's interior, reached only
 findings left after the `committing` skill's fix loop, red test, wrong branch, unagreed plan), or before anything destructive or outside this
 worktree (deleting data, force-push, `dev`, `main`, the shared stash).
 
+**When the first implementation is done, review it before you stop.** Run the `committing` skill's
+Full review (§ 1) at once, unasked, and report what it left. The commit and the PR still wait for
+the user, and run that skill again as usual.
+
 **A run that changed or investigated something ends with these headings, in this order:**
 **Changed** (by layer, and what verify said) · **Found** (noticed but not acted on, and what you
 could not confirm, with where you looked) · **Blocked on you** (what you need from the user), or
@@ -274,7 +278,7 @@ becomes a definition.
 ## Done means
 
 - `pnpm verify` is green.
-- **Only when you are asked to commit**: The review in the `committing` skill ran and reported clean, or the user approved the exceptions.
+- The `committing` skill's Full review (§ 1) ran and reported clean, or the user approved the exceptions. The commit itself still waits to be asked.
 - Every new non-`anon`, non-`_internal` Convex export has a test asserting the wrong caller is rejected (C5).
 - Every new `_model/` file has a test in its `__tests__/`, every test file sits in a `__tests__/`, none sits where nothing runs it, and every `convex-test` file calling through `api.` / `internal.` warms its module in a `beforeAll` (C10).
 - Every bug or edge case the user reported has its test, and no existing assertion changed without the user's approval (see Tests).
