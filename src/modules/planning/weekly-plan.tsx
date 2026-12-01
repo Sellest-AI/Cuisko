@@ -7,6 +7,7 @@ import { Text } from "@ui/text";
 import { WeekStrip } from "@ui/week-strip";
 import { theme } from "theme";
 import { resolveLocale, useTranslations } from "translations";
+import { dayLabelOf } from "@shared/dates";
 
 import { isSettled } from "./_model/model";
 import { useWeeklyPlan } from "./_hooks/useWeeklyPlan";
@@ -65,7 +66,7 @@ export const WeeklyPlan = () => {
           <Text.H4>
             {isSelectedToday
               ? t("WeeklyPlan.today_heading")
-              : selectedDate.toLocaleDateString(locale, { weekday: "long", day: "numeric" })}
+              : dayLabelOf(selectedDate, locale)}
           </Text.H4>
           <ButtonPill
             variant="neutral"

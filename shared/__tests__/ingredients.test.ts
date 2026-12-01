@@ -443,6 +443,16 @@ describe("pickQuantity", () => {
   test("reads undefined the same as null", () => {
     expect(pickQuantity({ amount: undefined, unit: undefined }, GNOCCHI)).toEqual({ amount: 500, unit: "g" });
   });
+
+  /**
+   * "6 tortilla" is six of them. A bare number is a count, and a row sold by the piece counts in
+   * pieces — so the count is honoured, where it used to give the row's default of 8.
+   */
+  test("reads a bare amount as pieces on a row sold by the piece", () => {
+    const TORTILLA = { defaultQuantity: 8, defaultUnit: "pcs" as const };
+
+    expect(pickQuantity({ amount: 6, unit: null }, TORTILLA)).toEqual({ amount: 6, unit: "pcs" });
+  });
 });
 
 describe("fromStockUnit", () => {

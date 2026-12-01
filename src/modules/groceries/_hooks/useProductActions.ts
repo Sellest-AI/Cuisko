@@ -21,9 +21,9 @@ export const useProductActions = () => {
   const { mutate: addProduct } = useMutation(api.router.cellars.addGroceryProduct.authed);
 
   /**
-   * **Each half falls back alone, and `pickQuantity` is deliberately not used.** It takes the fallback
-   * whenever either half is missing, which protects a food from its row's default unit (two *grams*
-   * of gnocchi). A product's only default is `pcs`, where "2 shampoos" means 2, and it would store 1.
+   * **Each half falls back alone, and `pickQuantity` is deliberately not used.** It takes the row's
+   * whole quantity when a half is missing, which protects a food from its row's default unit (two
+   * *grams* of gnocchi). A product has no row: its halves fall back to `pcs` and 1 on their own.
    */
   const add = useCallback(
     async (text: string, unit: Unit | null, amount: number | null) => {

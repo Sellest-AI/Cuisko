@@ -190,7 +190,7 @@ export const NavigationBarInput = ({ style, focused, onFocus, onBlur, onVoice, o
    */
   const route = (intent: Intent) => {
     // The row answers when the shopper did not, both halves together — an amount without its unit
-    // is not half a quantity.
+    // is not half a quantity, except a count on a row sold by the piece (`pickQuantity`).
     if (intent.kind === "ingredient" && matchingSuggestion) {
       const quantity = pickQuantity({ amount, unit }, matchingSuggestion);
       submitSuggestion(matchingSuggestion.id, quantity.unit, quantity.amount);
