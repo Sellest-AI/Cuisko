@@ -533,17 +533,17 @@ export type Sections = Record<Section, StockRow[]>;
 /**
  * Why a ghost stopped resolving without becoming a grocery line.
  *
- * The first three are the server's judgement and are worth wording separately — "we do not carry
- * dishwashing liquid" and "we could not read that" are different things to say. `error` is not one
- * of them: it means the resolve never finished, which is our failure and not the shopper's word,
- * and telling them their word was unreadable because a provider was down would be a lie the card
- * has no way to take back.
+ * `unreadable` is the server's judgement on the word itself. Its other two refusals, not a food and
+ * not an ingredient, are not failures at all: the word goes on the list as a product instead (see
+ * `usePendingIngredients`). `error` is not a judgement: it means the resolve never finished, which
+ * is our failure and not the shopper's word, and telling them their word was unreadable because a
+ * provider was down would be a lie the card has no way to take back.
  *
  * `limited` is the server declining to look at all: the cook has used their allowance of lookups,
  * so no judgement was made about the word either. It is told apart from `error` because the cook
  * can read it as "wait a little", where an outage gives them nothing to act on.
  */
-export type PendingFailure = "not-food" | "not-an-ingredient" | "unreadable" | "error" | "limited";
+export type PendingFailure = "unreadable" | "error" | "limited";
 
 /**
  * The two intents that can mint a ghost, and `remove` is deliberately not one of them.
