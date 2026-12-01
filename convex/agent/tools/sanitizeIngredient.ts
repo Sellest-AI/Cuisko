@@ -47,7 +47,7 @@ export type SanitizedIngredient =
      */
     source: IngredientSource;
   }
-  | { verdict: "refused"; reason: "not-food" | "not-an-ingredient" };
+  | { verdict: "refused"; reason: "not-food" | "not-an-ingredient" | "unreadable" };
 
 /**
  * One value per locale, keyed by the locale, built from `SUPPORTED_LOCALES` rather than written
@@ -231,14 +231,19 @@ const _modelFactsSchema = z
 /**
  * The whole answer: what it is, and the row if it is one.
  *
+ * **`unreadable` is apart from `not-food`, and the shopper's bar is why.** A word refused as not a
+ * food or not an ingredient still goes on their list, as a product (`usePendingIngredients`). A
+ * keyboard slip must not, so it gets a refusal of its own.
+ *
  * `facts` is nullable rather than a second call, because the model has to read the term to decide
  * either question and reading it twice is a second bill for the same work. Nullable rather than
  * required-and-ignored: a schema that demands a row for washing-up liquid gets one.
  */
 export const modelIngredientSchema = z.object({
-  verdict: z.enum(["ingredient", "not-food", "not-an-ingredient"]).describe(
-    `"ingredient" for a food a shop sells. "not-food" for washing-up liquid, batteries, or an ` +
-    `illegible string. "not-an-ingredient" for a finished dish, a ready meal or a sentence.`,
+  verdict: z.enum(["ingredient", "not-food", "not-an-ingredient", "unreadable"]).describe(
+    `"ingredient" for a food a shop sells. "not-food" for washing-up liquid or batteries. ` +
+    `"not-an-ingredient" for a finished dish, a ready meal or a sentence. "unreadable" for an ` +
+    `illegible string or a word in no language you recognise.`,
   ),
   // `.nullable()` AND `.optional()`, which say two different things and both are needed here (see
   // `providerSchema`): nullable is the model's permission to have no row, optional is this side's

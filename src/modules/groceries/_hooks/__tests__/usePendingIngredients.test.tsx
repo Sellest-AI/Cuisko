@@ -19,6 +19,8 @@ import { usePendingIngredients } from "../usePendingIngredients";
  */
 const stock = vi.hoisted(() => ({ applied: true as boolean, calls: [] as unknown[][] }));
 const resolveAction = vi.hoisted(() => vi.fn());
+/** The product write, by ghost: `useProductActions.test.tsx` covers the write and its card. */
+const product = vi.hoisted(() => ({ calls: [] as unknown[][] }));
 
 vi.mock("~/hooks/useLocale", () => ({ useLocale: () => "fr" }));
 
@@ -37,6 +39,16 @@ vi.mock("../useStockActions", () => ({
   }),
 }));
 
+vi.mock("../useProductActions", () => ({
+  useProductActions: () => ({
+    add: () => Promise.resolve(),
+    place: (...args: unknown[]) => {
+      product.calls.push(args);
+      return Promise.resolve();
+    },
+  }),
+}));
+
 const CARROT = "carrot-id";
 
 const MATCHED = {
@@ -52,6 +64,7 @@ const ghosts = () => renderHook(() => usePendingIngredients(), { wrapper: Provid
 beforeEach(() => {
   stock.applied = true;
   stock.calls = [];
+  product.calls = [];
   resolveAction.mockReset();
   resolveAction.mockResolvedValue(MATCHED);
 });
@@ -104,12 +117,33 @@ describe("usePendingIngredients", () => {
 
   /** The server's own judgement, which is worth wording differently from our failure. */
   it("carries a refusal's reason onto the card", async () => {
-    resolveAction.mockResolvedValue({ status: "refused", reason: "not-food" });
+    resolveAction.mockResolvedValue({ status: "refused", reason: "unreadable" });
     const { result } = ghosts();
 
-    await act(() => result.current.add("liquide vaisselle", "relist", null, null));
+    await act(() => result.current.add("xqzt", "relist", null, null));
 
-    expect(result.current.pending).toMatchObject([{ state: "failed", reason: "not-food" }]);
+    expect(result.current.pending).toMatchObject([{ state: "failed", reason: "unreadable" }]);
+    expect(stock.calls).toHaveLength(0);
+    expect(product.calls).toHaveLength(0);
+  });
+
+  /**
+   * A word the shopper typed is never lost for not being an ingredient: the catalog will not hold
+   * washing-up liquid or a ready meal, but the list still can, as a product. The same ghost carries
+   * the product write, so the card neither fails nor flickers into a second one.
+   */
+  it.each([
+    ["not-food", "liquide vaisselle"],
+    ["not-an-ingredient", "pizza surgelée"],
+  ] as const)("puts a %s refusal on the list as a product", async (reason, text) => {
+    resolveAction.mockResolvedValue({ status: "refused", reason });
+    const { result } = ghosts();
+
+    await act(() => result.current.add(text, "buy", "pcs", 2));
+
+    // One ghost, still resolving, and the product write was handed that ghost — not a second one.
+    expect(result.current.pending).toMatchObject([{ name: text, state: "resolving" }]);
+    expect(product.calls).toEqual([[result.current.pending[0]!.id, text, "pcs", 2]]);
     expect(stock.calls).toHaveLength(0);
   });
 

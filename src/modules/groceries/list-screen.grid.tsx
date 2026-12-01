@@ -95,8 +95,6 @@ const FAILED_EMOJI = "\u{26A0}\u{FE0F}";
 
 /** The reason keys, which are worded per locale — the union is the model's, the wording is not. */
 const REASON_KEY: Record<PendingFailure, TranslationKeys<"Groceries">> = {
-  "not-food": "Pending.not_food",
-  "not-an-ingredient": "Pending.not_an_ingredient",
   unreadable: "Pending.unreadable",
   error: "Pending.error",
   limited: "Pending.limited",
