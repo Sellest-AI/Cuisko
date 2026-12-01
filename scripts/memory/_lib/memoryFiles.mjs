@@ -17,14 +17,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 
-/** The facts' folder, from the repository's root, as git names paths. */
-export const MEMORIES_PATH = ".claude/memory/memories/";
-
-/** What transcrypt writes first in an encrypted file (`openssl enc` salted header, base64). */
-const ENCRYPTED_PREFIX = "U2FsdGVkX1";
-
-/** True when `text` is transcrypt ciphertext: the clone has no key, or this is CI. */
-export const isEncrypted = (text) => text.startsWith(ENCRYPTED_PREFIX);
+export { isEncrypted, MEMORIES_PATH } from "./encryptedMemory.mjs";
 
 /** How a fact ends: its source date, or the date of the owner's correction. */
 const SOURCE_DATE = /\(source: (correction of )?\d{4}-\d{2}-\d{2}\)$/;
