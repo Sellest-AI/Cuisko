@@ -152,8 +152,24 @@ const _hasClaude = () => spawnSync("claude", ["--version"], { stdio: "ignore" })
 
 const _plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
+/** commitlint's `body-max-line-length` (commitlint.config.js): a longer line refuses the commit. */
+const MAX_BODY_LINE = 100;
+
+/**
+ * A `- <verb> <path>` line too long for the body, cut after the path's folder, its file name
+ * indented on the next line. A topic and a slug of the longest legal size pass 100 characters.
+ */
+const _fitBodyLines = (message) =>
+  message
+    .split("\n")
+    .map((line) => {
+      const cut = line.lastIndexOf("/");
+      return line.length > MAX_BODY_LINE && line.startsWith("- ") && cut !== -1 ? `${line.slice(0, cut + 1)}\n  ${line.slice(cut + 1)}` : line;
+    })
+    .join("\n");
+
 const _commitMessage = ({ sessions, changes, usageFile }) =>
-  [
+  _fitBodyLines([
     `chore(memory): ${_changeCount(changes) === 0 ? "usage" : "update"} after ${_plural(sessions, "session")}`,
     "",
     ...changes.created.map((file) => `- creates ${file}`),
@@ -163,7 +179,7 @@ const _commitMessage = ({ sessions, changes, usageFile }) =>
     "",
     "Memory-Update: yes",
     "",
-  ].join("\n");
+  ].join("\n"));
 
 const _changeCount = (changes) => changes.created.length + changes.modified.length + changes.deleted.length;
 
@@ -445,7 +461,7 @@ export const runUpdate = async ({ argv, cwd = process.cwd(), io, deps = {} }) =>
       }
       dreamDir = dir;
       io.out(`Finishing the pending dream commit from ${dir}.`);
-      const commit = await _commit({ top, dreamDir: dir, memoryDir, message: pending.message, io });
+      const commit = await _commit({ top, dreamDir: dir, memoryDir, message: _fitBodyLines(pending.message), io });
       if (commit === null) throw new UpdateError(`The commit was refused again. Fix what it reported, then run this again; the dream is kept in ${dir}.`);
       _stamp({ stampsFile, selected: pending.selected, onOpenBranches: pending.onOpenBranches, outcome: pending.outcome, commit, readsCountedUntil: pending.readsCountedUntil, at: now.toISOString() });
       rmSync(dir, { recursive: true, force: true });

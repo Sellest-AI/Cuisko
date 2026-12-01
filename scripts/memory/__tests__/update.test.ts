@@ -577,6 +577,26 @@ describe("the choices", () => {
     expect(t.text()).toContain(`Deletions proposed\n  ${gone}: The code it describes is gone.`);
   });
 
+  it("[o] keeps every line of the commit body within commitlint's 100 characters, a long fact path wrapped", async () => {
+    const topic = "background-commit-exit-code";
+    const repo = makeRepo();
+    const models = makeModels({
+      plan: { ...EMPTY_PLAN, topics: [{ topic, action: "create", candidates: ["s1-01"] }] },
+      writer: (call) => {
+        const title = "A background pr push can report exit code 0 after refusing the commit";
+        writeFileSync(path.join(folderOf(call), "draft.md"), FACT(title, "It printed success. (source: 2026-12-01)"));
+        return { status: "ok", topic, facts: [{ text: "False success.", candidates: ["s1-01"] }], alerts: [] };
+      },
+    });
+
+    expect(await update(repo, makeIo(["o"]).io, models)).toBe(0);
+
+    const [created] = readdirSync(path.join(repo.memory, "memories", topic));
+    const message = git(repo.root, "log", "-1", "--format=%B");
+    expect(message).toContain(`- creates memories/${topic}/\n  ${created}\n`);
+    expect(message.split("\n").filter((line) => line.length > 100)).toEqual([]);
+  });
+
   it("[a] writes nothing: memory, stamps and history stay as they were, the sessions stay unread", async () => {
     const repo = makeRepo();
     const before = { head: git(repo.root, "rev-parse", "HEAD"), stamps: readFileSync(repo.stampsFile, "utf8") };
