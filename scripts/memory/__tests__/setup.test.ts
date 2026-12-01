@@ -192,6 +192,46 @@ describe("setup --auto: never fails the install", () => {
     expect(runSetup(repo)).toEqual({ code: 0, output: [] });
   });
 
+  /** Commits `files` as they are, ciphertext included: a fake setup runs no transcrypt filter. */
+  const commitMemory = (repo: string, files: Record<string, string>) => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      writeFileSync(path.join(repo, file), text);
+      git(repo, "add", file);
+    }
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "memory");
+  };
+  const FACT_A = ".claude/memory/memories/probe/fact-a-a1b2.md";
+  const FACT_B = ".claude/memory/memories/probe/fact-b-c3d4.md";
+
+  it("leaves ciphertext on disk alone while .claude/memory has uncommitted changes", () => {
+    const repo = makeRepo();
+    fakeConfigured(repo);
+    commitMemory(repo, { [FACT_A]: "U2FsdGVkX1+a\n", [FACT_B]: "U2FsdGVkX1+b\n" });
+    writeFileSync(path.join(repo, FACT_B), "edited by hand\n");
+
+    expect(runSetup(repo)).toEqual({ code: 0, output: ["memory: commit or stash your changes in .claude/memory first"] });
+    expect(readFileSync(path.join(repo, FACT_A), "utf8")).toBe("U2FsdGVkX1+a\n");
+    expect(readFileSync(path.join(repo, FACT_B), "utf8")).toBe("edited by hand\n");
+  });
+
+  it("writes the ciphertext back when the decrypting checkout fails", () => {
+    const repo = makeRepo();
+    fakeConfigured(repo);
+    writeFileSync(path.join(repo, ".gitattributes"), ".claude/memory/memories/**  filter=crypt\n");
+    // Shell builtins only: setup's PATH holds git and Git Bash's folder, no `cat`.
+    git(repo, "config", "filter.crypt.clean", `IFS= read -r line; printf '%s\\n' "$line"`);
+    git(repo, "config", "filter.crypt.smudge", "false");
+    git(repo, "config", "filter.crypt.required", "true");
+    commitMemory(repo, { ".gitattributes": ".claude/memory/memories/**  filter=crypt\n", [FACT_A]: "U2FsdGVkX1+a\n" });
+
+    const { code, output } = runSetup(repo);
+    expect(code).toBe(0);
+    expect(output).toHaveLength(1);
+    expect(output[0]).toMatch(/^memory: could not decrypt the memory files \(git checkout failed: /);
+    expect(readFileSync(path.join(repo, FACT_A), "utf8")).toBe("U2FsdGVkX1+a\n");
+  });
+
   it("reads the key from the main checkout when a worktree has none", () => {
     const repo = makeRepo();
     fakeConfigured(repo, "another-key");
@@ -361,6 +401,32 @@ describe.skipIf(REAL_TRANSCRYPT === undefined)("setup with a real transcrypt", (
       expect(git(repo, "show", `:${MEMORY_FILE}`)).toMatch(/^U2FsdGVkX1/);
 
       expect(runSetup(repo, { env: withTranscrypt() })).toEqual({ code: 0, output: [] });
+    },
+    60_000,
+  );
+
+  it(
+    "decrypts a worktree whose memory files were checked out as ciphertext",
+    () => {
+      const repo = makeMemoryRepo();
+      expect(runSetup(repo, { env: withTranscrypt() }).code).toBe(0);
+      mkdirSync(path.dirname(path.join(repo, MEMORY_FILE)), { recursive: true });
+      writeFileSync(path.join(repo, MEMORY_FILE), "a fact\n");
+      git(repo, "add", MEMORY_FILE);
+      git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "memory");
+
+      // A worktree created without the smudge filter: its memory files hold the committed ciphertext.
+      const worktree = path.join(repo, "wt");
+      git(repo, "-c", "filter.crypt.smudge=cat", "-c", "filter.crypt.required=false", "worktree", "add", "-q", "--detach", worktree);
+      writeSettings(worktree, REAL_SETTINGS);
+      expect(readFileSync(path.join(worktree, MEMORY_FILE), "utf8")).toMatch(/^U2FsdGVkX1/);
+
+      expect(runSetup(worktree, { env: withTranscrypt() })).toEqual({
+        code: 0,
+        output: ["memory: memory files decrypted in this worktree"],
+      });
+      expect(readFileSync(path.join(worktree, MEMORY_FILE), "utf8")).toBe("a fact\n");
+      expect(git(worktree, "status", "--porcelain", "--untracked-files=no")).toBe("");
     },
     60_000,
   );
