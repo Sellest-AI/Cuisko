@@ -272,14 +272,24 @@ const exactQuantity = (amount: number, unit: RecipeUnit) => `${amount} ${unit}`;
  * So a half-typed quantity is not half-honoured. Both halves come from the shopper when they gave
  * both, and from the row otherwise. In practice the bar's parser emits them as a pair and the mixed
  * case should not arise — this is what makes sure it cannot, rather than trusting that it does not.
+ *
+ * One half-typed quantity is whole: a bare number on a row sold by the piece. The number is a count
+ * and the row counts in pieces, so the two halves already agree.
  */
 export const pickQuantity = (
   typed: { amount: number | null | undefined; unit: Unit | null | undefined },
   fallback: { defaultQuantity: number; defaultUnit: Unit },
-): { amount: number; unit: Unit } =>
-  typed.amount != null && typed.unit != null
-    ? { amount: typed.amount, unit: typed.unit }
-    : { amount: fallback.defaultQuantity, unit: fallback.defaultUnit };
+): { amount: number; unit: Unit } => {
+  if (typed.amount != null && typed.unit != null) return { amount: typed.amount, unit: typed.unit };
+
+  // A bare number is a count: "6 tortilla" is six of them. On a row sold by the piece the count IS
+  // the row's unit, so nothing is mixed — unlike "2 gnocchis" on a row counted in grams.
+  if (typed.amount != null && fallback.defaultUnit === "pcs") {
+    return { amount: typed.amount, unit: "pcs" };
+  }
+
+  return { amount: fallback.defaultQuantity, unit: fallback.defaultUnit };
+};
 
 /**
  * What a catalog ingredient knows about its own weight — the three optional fields on the

@@ -6,6 +6,7 @@ import { Message } from "@ui/message";
 import { StepHeader } from "@ui/step-header";
 import { theme } from "theme";
 import { useTranslations } from "translations";
+import { dayLabelOf } from "@shared/dates";
 import { durationTextOf } from "@shared/recipes";
 
 import { useLocale } from "~/hooks/useLocale";
@@ -52,7 +53,7 @@ export const OnboardingPlanRecipe = () => {
     const today = new Date();
     const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
-    return `${tomorrow.toLocaleDateString(locale, { weekday: "long", day: "numeric" })} · ${tPlanning("Meal.dinner")}`;
+    return `${dayLabelOf(tomorrow, locale)} · ${tPlanning("Meal.dinner")}`;
   }, [locale, tPlanning]);
 
   useEffect(() => {
