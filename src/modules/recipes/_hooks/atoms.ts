@@ -125,3 +125,13 @@ export type Verification =
  * button is, not a record. The corrections are already written into the recipe itself.
  */
 export const verificationsAtom = atom<Record<string, Verification>>({});
+
+/** One recipe's last image regeneration: running, or how it failed. A success leaves no entry. */
+export type ImageRegeneration = { status: "regenerating" } | { status: "failed"; error: unknown };
+
+/**
+ * The image regenerations an admin started, keyed by recipe id. Kept in Jotai for the same reason as
+ * `verificationsAtom`: the render takes most of a minute, and leaving the recipe must not let a
+ * second tap start a second one. In memory only: the images themselves are the record.
+ */
+export const imageRegenerationsAtom = atom<Record<string, ImageRegeneration>>({});

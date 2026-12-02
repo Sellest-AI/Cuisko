@@ -15,6 +15,7 @@ export const OPERATIONS = [
   "media/images/uploadOne",
   "media/images/uploadMany",
   "recipes/createOne",
+  "recipes/generateImages",
   "recipes/importOne",
   "recipes/importVideo",
   "recipes/updateOne",

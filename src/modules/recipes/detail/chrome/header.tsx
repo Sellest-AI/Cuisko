@@ -13,6 +13,7 @@ import {
   Ellipsis,
   ExternalLinkIcon,
   Heart,
+  ImageIcon,
   Share2,
   Share2Icon,
   SquarePenIcon,
@@ -25,6 +26,7 @@ import { CUISKO_HEAD } from "~/lib/mascots";
 import { openInBrowser } from "~/lib/openInBrowser";
 import { useRequireSignIn } from "~/modules/auth/hooks";
 
+import { useRegenerateRecipeImages } from "../../_hooks/useRegenerateRecipeImages";
 import { useSetRecipeFavorite } from "../../_hooks/useSetRecipeFavorite";
 import { useShareRecipe } from "../../_hooks/useShareRecipe";
 import { useVerifyRecipe } from "../../_hooks/useVerifyRecipe";
@@ -62,16 +64,18 @@ type Props = {
  * Someone with no account sees the same controls. The ones that write to an account ask them to sign
  * in when tapped (`useRequireSignIn`); sharing works as it is.
  *
- * The `…` menu holds what any cook may do, such as asking Cuisko about this recipe, and what only some
- * may: edit for the author, the original page for the author and an admin (the only ones the server
- * ships it to), the check against it for an admin. The check's bar and its results stay at the
- * bottom of the overview (`overview/verify.tsx`), which reads the same entry.
+ * The `…` menu holds what any cook may do, such as asking Cuisko about this recipe, and what only
+ * some may: edit for the author, the original page for the author and an admin (the only ones the
+ * server ships it to), the check against it and a new render of the images for an admin. The check's
+ * bar and its results stay at the bottom of the overview (`overview/verify.tsx`), which reads the
+ * same entry.
  */
 export const RecipeHeader = ({ recipeId, title, isOwned, isFavorited, sourceUrl, servings }: Props) => {
   const t = useTranslations("Recipe");
   const { set } = useSetRecipeFavorite();
   const { share } = useShareRecipe();
   const { canVerify, isVerifying, verify } = useVerifyRecipe(recipeId);
+  const { canRegenerate, isRegenerating, error: imagesError, regenerate } = useRegenerateRecipeImages(recipeId);
   const { isSignedOut, signIn, requireSignIn } = useRequireSignIn();
 
   /** Guarded on the title: the message names the recipe, and a link with no name reads as spam. */
@@ -232,6 +236,28 @@ export const RecipeHeader = ({ recipeId, title, isOwned, isFavorited, sourceUrl,
                     <BugOffIcon size={22} />
                     <Text.Base>
                       {t(isVerifying ? "Chrome.menu_verifying" : "Chrome.menu_verify")}
+                    </Text.Base>
+                  </Pressable>
+                )}
+                {/*
+                  * Same as the check above: a running render keeps its row, disabled and saying so.
+                  * A failed one says so on the row itself, the only place this action shows.
+                  */}
+                {canRegenerate && (
+                  <Pressable
+                    style={styles.popoverItem}
+                    disabled={isRegenerating}
+                    onPress={() => close(() => void regenerate())}
+                  >
+                    <ImageIcon size={22} />
+                    <Text.Base>
+                      {t(
+                        isRegenerating
+                          ? "Chrome.menu_images_regenerating"
+                          : imagesError
+                            ? "Chrome.menu_images_failed"
+                            : "Chrome.menu_images",
+                      )}
                     </Text.Base>
                   </Pressable>
                 )}
