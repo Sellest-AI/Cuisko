@@ -863,6 +863,11 @@ export type StockSets = {
  *
  * How much of the purchase did that is written onto the receipt, because it is the one fact an
  * undo cannot work out for itself: the line it deleted is gone, and nothing is left to re-derive.
+ *
+ * **Which lines it settled is the server's answer, `struck`**, never matched here. The server strikes
+ * a line in any unit it can convert to — 300 g of skyr crosses out "3 tbsp" through the skyr's
+ * density — and this model knows no density (issue 53). It used to match the shopper's own lines of
+ * the purchase's exact unit, a leftover from before the list lived on the server.
  */
 export const putInCellar = (
   { lines, cellar, receipts, history }: StockSets,
@@ -873,13 +878,22 @@ export const putInCellar = (
     cellarId,
     receiptId,
     historyId,
-  }: { ref: StockRef; amount: number; at: Date; cellarId: string; receiptId: string; historyId: string },
+    struck,
+  }: {
+    ref: StockRef;
+    amount: number;
+    at: Date;
+    cellarId: string;
+    receiptId: string;
+    historyId: string;
+    /** What `addToCellar` struck off the shopper's own lines, in the purchase's unit. */
+    struck: number;
+  },
 ): StockSets | null => {
   if (amount <= 0) return null;
 
   const mine = matchesRef(ref);
   const claimed = _total(lines.filter((line) => mine(line) && line.meal));
-  const asked = _total(lines.filter((line) => mine(line) && !line.meal));
   const owned = cellar.find(mine)?.amount ?? 0;
 
   /**
@@ -889,10 +903,12 @@ export const putInCellar = (
    * gap whether anyone meant it to or not. Settling an own line out of the same units spends them
    * twice: 800 g claimed and 300 g asked for outright is a list of 1100, and buying 300 g used to
    * take it to 500 — the shopper bought 300 and the list fell by 600. Only what is left once the
-   * gap is covered can settle a line, because only that part is not already spoken for.
+   * gap is covered can settle a line, because only that part is not already spoken for. Clamped
+   * so a `struck` the gap leaves no room for never makes the surplus negative. No line carries a
+   * plate in production yet (`useSnapshot`), so the gap is 0 there and this reads settled = struck.
    */
   const gap = Math.max(0, claimed - owned);
-  const settled = Math.max(0, Math.min(amount - gap, asked));
+  const settled = Math.max(0, Math.min(struck, amount - Math.min(amount, gap)));
   const surplus = amount - Math.min(amount, gap) - settled;
 
   return {

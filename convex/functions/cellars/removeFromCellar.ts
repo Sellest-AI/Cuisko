@@ -139,9 +139,10 @@ export const removeFromCellar = async (ctx: MutationCtx, args: Args): Promise<Re
     // back off the restored row, instead of finding a pointer that names nothing.
     //
     // Every captured claim carries its groceryQuantity in the unit of the lot it named:
-    // `addToCellar` strikes only rows of the unit it buys in, and lands the purchase on a lot of
-    // that unit. When the restore merged into a row of another unit, the claims follow it by that
-    // one ratio, so the figure stays in the unit of the row the pointer names. Same unit, same
+    // `addToCellar` lands the purchase on a lot of the unit it buys in, and converts the claims it
+    // settles into that unit, whatever unit their row was in. When the restore merged into a row
+    // of another unit, the claims follow it by that one ratio, so the figure stays in the unit of
+    // the row the pointer names. Same unit, same
     // figure — `pcs` has no ratio to itself, and the common case must not go through one.
     const lotUnit = matchingCellarItem.unit;
     const crossUnit = landed.unit !== lotUnit;

@@ -68,9 +68,10 @@ export const useStockActions = () => {
    * Into the basket: the cellar grows, anything the shopper had written down for themselves is
    * struck off by it, and the purchase is logged so it can be taken back.
    *
-   * The server does the first two. `putInCellar` is still what decides the third — it splits the
-   * purchase into the plates' gap, the shopper's own lines and whatever nobody asked for, and only
-   * its `receipts` are kept. The other three sets it computes are the server's answer to give.
+   * The server does the first two, and says how much of the purchase struck the shopper's lines.
+   * `putInCellar` turns that into the receipt — the plates' gap, the lines `struck` settled, and
+   * whatever nobody asked for — and only its `receipts` are kept. The other three sets it computes
+   * are the server's answer to give.
    */
   const buy = useCallback(
     async (ref: StockRef, amount: number) => {
@@ -78,15 +79,6 @@ export const useStockActions = () => {
       if (!scope || amount <= 0) return;
 
       const at = new Date();
-      const next = putInCellar(snapshot, {
-        ref,
-        amount,
-        at,
-        // Ids the server mints for the rows it owns; only the receipt's is ours to keep.
-        cellarId: "",
-        receiptId: `receipt-${at.getTime()}-${ref.ingredientId}:${ref.unit}`,
-        historyId: "",
-      });
 
       /**
        * The receipt is written only once the shelf actually moved. Writing it first and awaiting
@@ -95,16 +87,30 @@ export const useStockActions = () => {
        * purchase the server never saw. The undo window is five minutes; a wrong line on the list
        * outlives it.
        *
+       * It is built from the server's answer, too: `struck` is what the purchase crossed off, in any
+       * unit the server could convert, and only that is given back on undo (issue 53).
+       *
        * And it is written only if the household is still the one it was computed for. A switch
        * during the await has already emptied the receipts; writing these after it would hand this
        * household's purchase to the next one, whose cellar the undo would then peel.
        */
       const isSameHousehold = householdSession();
-      await addToCellar({
+      const { struck } = await addToCellar({
         householdId: scope,
         ingredientId: _ingredient(ref.ingredientId),
         unit: ref.unit,
         quantity: amount,
+      });
+
+      const next = putInCellar(snapshot, {
+        ref,
+        amount,
+        at,
+        // Ids the server mints for the rows it owns; only the receipt's is ours to keep.
+        cellarId: "",
+        receiptId: `receipt-${at.getTime()}-${ref.ingredientId}:${ref.unit}`,
+        historyId: "",
+        struck,
       });
 
       if (next && isSameHousehold()) setReceipts(next.receipts);

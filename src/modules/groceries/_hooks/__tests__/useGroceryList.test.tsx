@@ -38,6 +38,8 @@ const state = vi.hoisted(() => ({
   /** Holds the next mutation open until `release` is called, for what happens during the wait. */
   holdNext: false,
   release: undefined as (() => void) | undefined,
+  /** What `addToCellar` answers as struck, when a test needs a figure the fake would not compute. */
+  strikeOverride: undefined as number | undefined,
 }));
 
 vi.mock("~/hooks/useLocale", () => ({ useLocale: () => "fr" }));
@@ -64,6 +66,21 @@ const answer = (fn: unknown) => {
   if (name.includes("ingredients/list")) return { data: state.ingredients, isPending: false };
 
   throw new Error(`Unmocked query: ${name}`);
+};
+
+/**
+ * What a mutation answers. `addToCellar` answers what the server would strike: the purchase, up to
+ * the list rows of that ingredient and unit (`state.strikeOverride` stands in for a server that
+ * converted units, which this fake does not). Everything else answers nothing.
+ */
+const serverReply = (name: string, args: Record<string, unknown>) => {
+  if (!name.includes("addToCellar")) return undefined;
+
+  const listed = state.groceryList
+    .filter((row) => row.ingredientId === args.ingredientId && row.unit === args.unit)
+    .reduce((sum, row) => sum + (row.quantity as number), 0);
+
+  return { cellarItemId: "cellar-new", struck: state.strikeOverride ?? Math.min(args.quantity as number, listed) };
 };
 
 vi.mock("~/lib/convex/client", () => {
@@ -96,15 +113,16 @@ vi.mock("~/lib/convex/client", () => {
     return {
       mutate: (args: Record<string, unknown>) => {
         state.calls.push({ name, args });
+        const reply = serverReply(name, args);
 
         if (state.holdNext) {
           state.holdNext = false;
-          return new Promise<void>((resolve) => { state.release = resolve; });
+          return new Promise<unknown>((resolve) => { state.release = () => resolve(reply); });
         }
 
         return state.rejectNext
           ? Promise.reject(new Error("the server said no"))
-          : Promise.resolve();
+          : Promise.resolve(reply);
       },
     };
   },
@@ -168,6 +186,7 @@ beforeEach(() => {
   state.rejectNext = false;
   state.holdNext = false;
   state.release = undefined;
+  state.strikeOverride = undefined;
 });
 
 describe("useGroceryList", () => {
@@ -376,6 +395,25 @@ describe("useStockActions", () => {
 
     expect(lastCall()!.name).toContain("removeFromCellar");
     expect(lastCall()!.args).toMatchObject({ quantity: 4, restoreToList: 4 });
+  });
+
+  /**
+   * Issue 53: the server struck a line this screen cannot match — 300 g of skyr against "3 tbsp",
+   * here 6 carrots against a line the fake does not hold. The receipt settles what the server said
+   * it struck, so the undo gives exactly that back.
+   */
+  it("gives back what the server says it struck, even in a unit this screen cannot match", async () => {
+    state.strikeOverride = 3;
+    const { result, rerender } = groceries();
+
+    await act(() => result.current.apply("buy", { ingredientId: CARROT, unit: "pcs" }, 6));
+
+    state.cellar = [shelf(6)];
+    rerender();
+
+    await act(() => result.current.apply("remove", { ingredientId: CARROT, unit: "pcs" }, 6));
+
+    expect(lastCall()!.args).toMatchObject({ quantity: 6, restoreToList: 3, isUndo: true });
   });
 
   /** The server reports a taken-back purchase only when told: it cannot see the receipt. */

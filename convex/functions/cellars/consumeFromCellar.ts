@@ -1,6 +1,6 @@
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import type { MutationCtx } from "@convex/procedures";
-import { stockUnitOf, toStockUnit, type StockUnit } from "@shared/ingredients";
+import { NOTHING_LEFT, stockUnitOf, toStockUnit, type StockUnit } from "@shared/ingredients";
 
 import type { Need } from "../planning/selectMeals";
 import type { LineIngredient } from "../planning/syncMealLines";
@@ -17,9 +17,6 @@ export const DREGS_RATIO = 0.2;
 
 /** A piece count under this is not a piece: half a tomato is kept, a third of one is not. */
 export const MIN_PIECES = 0.5;
-
-/** Under this, a remainder is float noise from a conversion rather than something still needed. */
-const NOTHING_LEFT = 1e-9;
 
 /** What one line took, in the ingredient's stock unit — the record a cooked plate's ledger keeps. */
 export type Consumed = { ingredientId: Id<"ingredients">; quantity: number; unit: StockUnit };

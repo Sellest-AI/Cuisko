@@ -6,6 +6,7 @@ import {
   buildSections,
   dropIngredientLines,
   dropMealLines,
+  matchesRef,
   orderSections,
   peelReceipts,
   putInCellar,
@@ -127,9 +128,15 @@ describe("asking for something outright", () => {
   });
 });
 
+/**
+ * What `addToCellar` would answer as `struck` for a purchase of carrots: it strikes the shopper's
+ * own lines, up to the amount bought. Plates' claims are not list rows it strikes.
+ */
+const serverStruck = (lines: GroceryLine[], amount: number) =>
+  Math.min(amount, lines.filter((line) => matchesRef(CARROTS)(line) && !line.meal).reduce((sum, line) => sum + line.amount, 0));
+
 describe("stock arriving", () => {
   const ids = { cellarId: "c", receiptId: "r", historyId: "h" };
-  const arriving = (amount: number) => ({ ref: CARROTS, amount, at: NOW, ...ids });
 
   const sets = (lines: GroceryLine[], owned = 0) => ({
     lines,
@@ -142,11 +149,11 @@ describe("stock arriving", () => {
   const PLATE: GroceryLine = base.lines[0]!;
 
   it("moves nothing on a non-amount", () => {
-    expect(putInCellar(sets([OWN]), arriving(0))).toBeNull();
+    expect(putInCellar(sets([OWN]), { ref: CARROTS, amount: 0, at: NOW, ...ids, struck: 0 })).toBeNull();
   });
 
   it("strikes off what the shopper asked for, and logs how much it settled", () => {
-    const after = putInCellar(sets([OWN]), arriving(2));
+    const after = putInCellar(sets([OWN]), { ref: CARROTS, amount: 2, at: NOW, ...ids, struck: serverStruck([OWN], 2) });
 
     expect(after?.lines).toEqual([]);
     expect(after?.receipts[0]).toMatchObject({ amount: 2, settled: 2 });
@@ -158,14 +165,14 @@ describe("stock arriving", () => {
    * it here would leave a dish nothing is shopping for.
    */
   it("never settles a plate's claim", () => {
-    const after = putInCellar(sets([PLATE]), arriving(2));
+    const after = putInCellar(sets([PLATE]), { ref: CARROTS, amount: 2, at: NOW, ...ids, struck: serverStruck([PLATE], 2) });
 
     expect(after?.lines).toEqual([PLATE]);
     expect(after?.receipts[0]).toMatchObject({ settled: 0 });
   });
 
   it("settles the shopper's own line first and banks the rest", () => {
-    const after = putInCellar(sets([PLATE, OWN]), arriving(5));
+    const after = putInCellar(sets([PLATE, OWN]), { ref: CARROTS, amount: 5, at: NOW, ...ids, struck: serverStruck([PLATE, OWN], 5) });
 
     expect(after?.lines).toEqual([PLATE]);
     expect(after?.receipts[0]).toMatchObject({ amount: 5, settled: 2 });
@@ -177,7 +184,7 @@ describe("stock arriving", () => {
    * has to put it back — otherwise undoing a mistap silently drops what the shopper wrote down.
    */
   it("gives the line back when the purchase is undone", () => {
-    const bought = putInCellar(sets([OWN]), arriving(2))!;
+    const bought = putInCellar(sets([OWN]), { ref: CARROTS, amount: 2, at: NOW, ...ids, struck: serverStruck([OWN], 2) })!;
 
     expect(carrots({ ...base, ...bought })).toMatchObject({ wanted: 0, toBuy: 0 });
 
@@ -499,7 +506,7 @@ describe("what a purchase does to the list", () => {
   });
 
   const buy = (sets: ReturnType<typeof start>, amount: number) =>
-    putInCellar(sets, { ref: CARROTS, amount, at: NOW, cellarId: "c", receiptId: "r", historyId: "h" })!;
+    putInCellar(sets, { ref: CARROTS, amount, at: NOW, cellarId: "c", receiptId: "r", historyId: "h", struck: serverStruck(sets.lines, amount) })!;
 
   const listed = (sets: { lines: GroceryLine[]; cellar: CellarEntry[] }) =>
     stockFor({ ...base, ...sets, receipts: [], history: [] }, CARROTS).toBuy;
@@ -598,6 +605,22 @@ describe("what a purchase does to the list", () => {
     expect(undo(new Date(NOW.getTime() + UNDO_WINDOW_MS + 1_000)).lines).toHaveLength(0);
   });
 
+  /**
+   * Issue 53: 300 g of skyr struck a "3 tbsp" line, which this model cannot see as the same unit.
+   * The receipt settles what the server struck, so the undo gives that line back.
+   */
+  it("settles what the server struck, even with no line of the purchase's unit here", () => {
+    const after = buy(start([]), 3);
+    const struckByServer = putInCellar(start([]), {
+      ref: CARROTS, amount: 300, at: NOW, cellarId: "c", receiptId: "r", historyId: "h", struck: 46.8,
+    })!;
+
+    expect(after.receipts[0]).toMatchObject({ settled: 0, surplus: 3 });
+    expect(struckByServer.receipts[0]).toMatchObject({ amount: 300, settled: 46.8 });
+    expect(struckByServer.receipts[0]!.surplus).toBeCloseTo(253.2);
+    expect(peelReceipts(struckByServer.receipts, CARROTS, 300, NOW).restored).toBeCloseTo(46.8);
+  });
+
   it("peels across two purchases, newest first, and adds up what they settled", () => {
     const one = buy(start([OWN]), 2);
     const two = putInCellar(one, {
@@ -607,6 +630,7 @@ describe("what a purchase does to the list", () => {
       cellarId: "c2",
       receiptId: "r2",
       historyId: "h2",
+      struck: serverStruck(one.lines, 1),
     })!;
 
     expect(two.receipts.map((receipt) => receipt.settled)).toEqual([2, 1]);

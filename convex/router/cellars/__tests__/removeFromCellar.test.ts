@@ -21,7 +21,8 @@ vi.mock("@convex/lib/posthog/client", () => ({ posthog: { capture } }));
 beforeAll(() =>
   Promise.all(
     Object.entries(modules)
-      .filter(([path]) => path.startsWith("/convex/router/cellars/removeFromCellar."))
+      .filter(([path]) =>
+        path.startsWith("/convex/router/cellars/removeFromCellar.") || path.startsWith("/convex/router/cellars/addToCellar."))
       .map(([, load]) => load()),
   ),
 );
@@ -466,6 +467,55 @@ describe("router/cellars/removeFromCellar", () => {
       const claim = await ctx.db.get(claimId);
       expect(claim).toMatchObject({ groceryListItemId: rowId, groceryQuantity: 0.5 });
       expect(claim!.cellarItemId).toBeUndefined();
+    });
+  });
+
+  /**
+   * Issue 53, round trip: 300 g of skyr struck a 3 tbsp line; the undo hands back what the purchase
+   * struck, and the line returns in the purchase's unit — 46.8 g — with the plan's claim on it.
+   */
+  test("the undo of a purchase in grams against a spoon line restores that line in grams", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, householdId } = await seedHousehold(t);
+    const skyrId = await t.run((ctx) =>
+      ctx.db.insert("ingredients", {
+        name: { values: { en: "Skyr" }, meta: {} },
+        category: "DAIRY",
+        emoji: "🥛",
+        defaultUnit: "g",
+        defaultQuantity: 500,
+        gramsPerMl: 1.04,
+        nutrition: { calories: 60, protein: 10, fat: 0, carbohydrates: 4 },
+        updatedAt: Date.now(),
+      }),
+    );
+    const plannedMealId = await seedPlate(t, householdId);
+    const claimId = await t.run(async (ctx) => {
+      const rowId = await ctx.db.insert("groceryListItems", {
+        householdId, ingredientId: skyrId, unit: "tbsp", quantity: 3, updatedAt: Date.now(),
+      });
+      return ctx.db.insert("plannedMealIngredients", {
+        plannedMealId, ingredientId: skyrId, sourceQuantity: 3, sourceUnit: "tbsp", quantity: 45, unit: "ml",
+        groceryQuantity: 3, groceryListItemId: rowId, updatedAt: Date.now(),
+      });
+    });
+
+    const { struck } = await t.mutation(internal.router.cellars.addToCellar._internal, {
+      householdId, actor: userId, ingredientId: skyrId, unit: "g", quantity: 300,
+    });
+    await t.withIdentity(asUser(userId)).mutation(api.router.cellars.removeFromCellar.authed, {
+      householdId, ingredientId: skyrId, unit: "g", quantity: 300, restoreToList: struck,
+    });
+
+    await t.run(async (ctx) => {
+      const [row, ...rest] = await ctx.db.query("groceryListItems").collect();
+      expect(rest).toEqual([]);
+      expect(row).toMatchObject({ unit: "g" });
+      expect(row!.quantity).toBeCloseTo(46.8);
+
+      const claim = await ctx.db.get(claimId);
+      expect(claim).toMatchObject({ groceryListItemId: row!._id });
+      expect(claim!.groceryQuantity).toBeCloseTo(46.8);
     });
   });
 });
