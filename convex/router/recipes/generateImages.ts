@@ -73,7 +73,7 @@ const _generate = async (ctx: TracedActionCtx, args: Args, recipe: RecipeDetail)
 };
 
 /**
- * An admin's "Regenerate the images": the cover and the plate rendered again from the recipe as it
+ * An admin's "Regenerate images": the cover and the plate rendered again from the recipe as it
  * stands, replacing the ones it had. The screen needs no refetch: `getOne` is a live query.
  *
  * Any recipe, a catalog one with no owner included, so the role is the whole gate. Rate limited

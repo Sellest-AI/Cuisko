@@ -8,7 +8,7 @@ import { useAuth } from "~/modules/auth/hooks";
 import { imageRegenerationsAtom, type ImageRegeneration } from "./atoms";
 
 /**
- * An admin's "Regenerate the images": the recipe's cover and plate rendered again by the server.
+ * An admin's "Regenerate images": the recipe's cover and plate rendered again by the server.
  *
  * `canRegenerate` is a convenience, not the gate — `generateImages.admin` refuses anyone who is not
  * an admin. The new images need no refetch: `useRecipe` is a live query on the row the server patches.
