@@ -19,6 +19,9 @@ export const RATE_LIMITS = {
   recipeImport: { kind: "fixed window", rate: 10, period: DAY },
   // Half of `recipeImport`: a video import is a video model on top of everything `recipeWrite` pays for.
   recipeVideoImport: { kind: "fixed window", rate: 5, period: DAY },
+  // A recipe's cover and plate rendered again by an admin (`generateImages.admin`): two image models
+  // and a background removal. Admins only, so the base is low: `ADMIN_MULTIPLIER` makes it 50 a day.
+  recipeImages: { kind: "fixed window", rate: 5, period: DAY },
   // A short link followed to its video (`importVideoNode._internal_resolveShortLink`): no model, but a
   // Node action and a request to the platform each, ahead of `recipeVideoImport`. A burst for a cook
   // re-sharing, then a minute apart, so a loop can't.
