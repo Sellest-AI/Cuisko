@@ -1,6 +1,7 @@
 import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "@convex/_generated/dataModel";
+import { socialVideoSourceOf } from "@convex/lib/socialVideo/sources";
 import type { QueryCtx } from "@convex/procedures";
 import type { RecipeStatus } from "@convex/schema/recipes";
 import { canonicalUrlOf } from "@shared/urls";
@@ -29,6 +30,34 @@ export const findBySource = async (
     .first();
 
   return recipe ? { recipeId: recipe._id, userId: recipe.userId } : null;
+};
+
+/**
+ * Of links in any spelling, the ones a live recipe was imported from, each with that recipe; the
+ * link is echoed as sent, so the app finds its import card without canonicalizing.
+ *
+ * What lets an import card leave the moment its recipe exists, even when the app never heard the
+ * import's answer. Each link is canonicalized as the import stores it, a reel through its adapter,
+ * then `findBySource` answers. Text that is no address is skipped. How many links one call may ask
+ * about is the caller's to bound (`router/recipes/findImported`).
+ *
+ * @limitation A short link (`vm.tiktok.com/…`) is looked up as written and matches nothing: its
+ * canonical address needs a network call (`_internal_resolveShortLink`), which a query cannot make.
+ * **Accepted because** it takes a short link and a lost import at once. **Until fixed**, that card
+ * waits for its `lostMs`. **The fix** is to record the resolved address against the import.
+ */
+export const findManyBySource = async (
+  ctx: QueryCtx,
+  { urls }: { urls: readonly string[] },
+): Promise<{ url: string; recipeId: Id<"recipes"> }[]> => {
+  const found = await Promise.all(
+    urls.map(async (url) => {
+      const sourceUrl = canonicalUrlOf(socialVideoSourceOf(url)?.canonicalUrl ?? url);
+      const recipe = sourceUrl ? await findBySource(ctx, { sourceUrl }) : null;
+      return recipe && { url, recipeId: recipe.recipeId };
+    }),
+  );
+  return found.filter((match) => match !== null);
 };
 
 type CatalogArgs = {

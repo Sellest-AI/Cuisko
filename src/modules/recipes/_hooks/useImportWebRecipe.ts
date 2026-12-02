@@ -13,6 +13,7 @@ import { importKeyOf } from "../_model/importPath";
 
 import { addedWebRecipesAtom, type ImportedRecipe, importsInFlightAtom } from "./atoms";
 import { startImport } from "./startImport";
+import { useImportedRecipes } from "./useImportedRecipes";
 import { useSetRecipeFavorite } from "./useSetRecipeFavorite";
 
 export type WebRecipeImport = {
@@ -46,21 +47,23 @@ const WEB_IMPORT_LOST_MS = 2 * 60_000;
  * imported when the chat searched (`findWebRecipe` checks `findBySource` first), so it is always the
  * cook's own new recipe.
  *
- * **The state is the atoms', then this mount's.** `importing` while the page is in
- * `importsInFlightAtom`, a `lost` entry included; `done` once the page is in `addedWebRecipesAtom`,
- * which the import writes itself; `failed` when the import this mount started or joined failed;
+ * **The state is the server's, then the atoms', then this mount's.** `done` as soon as a live
+ * recipe exists for the page (`useImportedRecipes`), however it got there: a lost save that landed,
+ * an add from another device. Else `importing` while the page is in `importsInFlightAtom`,
+ * a `lost` entry included; `done` once the page is in `addedWebRecipesAtom`, which the import writes
+ * itself; `failed` when the import this mount started or joined failed;
  * else `idle`. So a chat closed and reopened mid-add shows how far it had got and joins the
  * running import's promise (`startImport`), and one reopened after the add shows "In your recipes",
  * never Add: a second tap would save a second copy.
  *
  * **A lost connection is read by which call it dropped.** A lost save may still land, and never
- * answers this app: its card stays importing, held at 95 %, until the entry goes, then shows Add
- * again, never a failure. A lost scrape cannot land, since the phone never sent the save: it fails at once, worded
- * as the connection (`scrapeLost`), so the cook is not left waiting on nothing for 2 minutes.
+ * answers this app: its card stays importing, held at 95 %, until the recipe exists, or
+ * else until the entry goes, then shows Add again, never a failure. A lost scrape cannot land, since
+ * the phone never sent the save: it fails at once, worded as the connection (`scrapeLost`), so the
+ * cook is not left waiting on nothing for 2 minutes.
  *
- * @limitation The add is remembered in memory only, by this app: a lost save that lands anyway, or
- * an add from another device, leaves Add on the card, and a tap saves a second copy. The two calls
- * are also two round trips from the phone, so a lost scrape is paid for again on the next try.
+ * @limitation The two calls are two round trips from the phone, so a lost scrape is paid for again
+ * on the next try.
  */
 export const useImportWebRecipe = (url: string): WebRecipeImport => {
   const store = useStore();
@@ -72,6 +75,7 @@ export const useImportWebRecipe = (url: string): WebRecipeImport => {
   const key = importKeyOf(url);
   const entry = useAtomValue(importsInFlightAtom).get(key);
   const added = useAtomValue(addedWebRecipesAtom).get(key);
+  const imported = useImportedRecipes([url]).get(key);
   const now = useNow(entry !== undefined);
   const [failed, setFailed] = useState<{ error: unknown }>();
 
@@ -102,7 +106,7 @@ export const useImportWebRecipe = (url: string): WebRecipeImport => {
   }, [entry, listen]);
 
   const start = useCallback(() => {
-    if (store.get(importsInFlightAtom).has(key) || store.get(addedWebRecipesAtom).has(key)) return;
+    if (imported || store.get(importsInFlightAtom).has(key) || store.get(addedWebRecipesAtom).has(key)) return;
 
     setFailed(undefined);
     listen(
@@ -129,8 +133,9 @@ export const useImportWebRecipe = (url: string): WebRecipeImport => {
         favorite: (recipeId) => favorite(recipeId, true),
       }),
     );
-  }, [createOne, favorite, importOne, key, listen, locale, store, url]);
+  }, [createOne, favorite, importOne, key, listen, locale, imported, store, url]);
 
+  if (imported) return { start, status: "done", recipeId: imported };
   if (entry) {
     return {
       start,

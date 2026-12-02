@@ -24,7 +24,7 @@ type Call = {
   reject: (reason: unknown) => void;
 };
 
-const state = vi.hoisted(() => ({ calls: [] as Call[], reviewAsks: 0 }));
+const state = vi.hoisted(() => ({ calls: [] as Call[], reviewAsks: 0, imported: [] as { url: string; recipeId: string }[] }));
 
 vi.mock("~/hooks/useLocale", () => ({ useLocale: () => "fr" }));
 
@@ -42,6 +42,8 @@ vi.mock("~/lib/convex/client", () => ({
       }),
   }),
   useMutation: () => ({ mutate: () => Promise.resolve(null), isLoading: false }),
+  // `findImported`: the pages the test says are already recipes.
+  useQueryHeld: () => ({ data: state.imported }),
 }));
 
 const PAGE = "https://www.marmiton.org/recettes/recette_hachis-parmentier_12345.aspx";
@@ -77,6 +79,7 @@ beforeEach(() => {
   store = createStore();
   state.calls = [];
   state.reviewAsks = 0;
+  state.imported = [];
 });
 
 afterEach(() => vi.useRealTimers());
@@ -227,5 +230,35 @@ describe("useImportWebRecipe", () => {
 
     act(() => card.result.current.start());
     expect(state.calls).toHaveLength(2);
+  });
+
+  /** The save landed while the connection was down: the query says so, and the card stops offering Add. */
+  it("turns into the recipe when a lost save lands anyway", async () => {
+    const card = mountCard();
+    act(() => card.result.current.start());
+    await act(async () => state.calls[0]!.resolve(DRAFT));
+    await act(async () => state.calls[1]!.reject(new Error("Connection lost while action was in flight")));
+    expect(card.result.current.status).toBe("importing");
+
+    state.imported = [{ url: PAGE, recipeId: "recipe-1" }];
+    card.rerender();
+
+    expect(card.result.current).toMatchObject({ status: "done", recipeId: "recipe-1" });
+  });
+
+  /** Added from another device, or in a chat this app has forgotten: no import here, the recipe exists. */
+  it("is done when the page is already a recipe, with no import in flight", () => {
+    state.imported = [{ url: PAGE, recipeId: "recipe-1" }];
+
+    expect(mountCard().result.current).toMatchObject({ status: "done", recipeId: "recipe-1" });
+  });
+
+  it("does not import a page already a recipe", () => {
+    state.imported = [{ url: PAGE, recipeId: "recipe-1" }];
+    const card = mountCard();
+
+    act(() => card.result.current.start());
+
+    expect(state.calls).toHaveLength(0);
   });
 });
