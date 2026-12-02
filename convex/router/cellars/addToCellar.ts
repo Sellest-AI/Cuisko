@@ -37,12 +37,13 @@ const _addAndReport = async (
 
 /**
  * `strikeList: false` is the undo of a removal: the stock goes back, and the grocery list is left
- * as it was. Returns the row only; what the add struck is the assistant's to know, not the screen's.
+ * as it was. Returns the row and what the add struck, in the purchase's unit: the grocery screen's
+ * receipt settles exactly that, because only the server can convert 300 g of skyr into the 3 tbsp
+ * line it struck (issue 53).
  */
 export const authed = householdMutation({
   args: { ...args, strikeList: v.optional(v.boolean()) },
-  handler: async (ctx, a) =>
-    (await _addAndReport(ctx, { ...a, householdId: ctx.householdId, actor: ctx.userId })).cellarItemId,
+  handler: (ctx, a) => _addAndReport(ctx, { ...a, householdId: ctx.householdId, actor: ctx.userId }),
 });
 
 /**

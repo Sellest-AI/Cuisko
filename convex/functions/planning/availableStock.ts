@@ -80,9 +80,10 @@ export const availableStock = async (
 
   /**
    * A pinch bought for one plate is present for the plates after it. Within one `syncMealLines` run
-   * that bookkeeping is the writer's own; across a read it is these rows — a jar on the grocery
-   * list makes the ingredient present at nothing, which covers the pinches still to come and gives
-   * a measured line nothing to draw on. Set only when absent, so a cellar row keeps its own amount.
+   * that bookkeeping is the writer's own; across a read it is these rows — a pinch on the grocery
+   * list (its own amount, or a jar when it could not be measured) makes the ingredient present at
+   * nothing, which covers the pinches still to come and gives a measured line nothing to draw on.
+   * Set only when absent, so a cellar row keeps its own amount.
    */
   for (const line of reserved) {
     if (line.quantity === 0 && (line.groceryQuantity ?? 0) > 0 && !stock.has(line.ingredientId))

@@ -1,6 +1,6 @@
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import type { MutationCtx } from "@convex/procedures";
-import type { Unit } from "@shared/ingredients";
+import { convertThroughDensity, NOTHING_LEFT, type GramWeights, type Unit } from "@shared/ingredients";
 
 import { removeFromRecentlyUsed } from "./removeFromRecentlyUsed";
 
@@ -34,7 +34,7 @@ export type AddedToCellar = {
   struck: number;
   /** How many list rows it struck or shortened, for the router to report. */
   struckLines: number;
-  /** The ingredient row it read for the shelf life, handed on so the report does not read it again. */
+  /** The ingredient row it read for the strike and the shelf life, handed on so the report does not read it again. */
   ingredient: Doc<"ingredients"> | null;
 };
 
@@ -106,44 +106,70 @@ const _mergedExpiration = (
   return stale || swamped ? fresh : Math.min(row.expirationDate, fresh);
 };
 
-export const addToCellar = async (
-  ctx: MutationCtx,
-  args: Args,
-): Promise<AddedToCellar> => {
-  const groceryListItems = args.strikeList === false ? [] : await ctx.db
+/**
+ * Strikes the list rows a purchase is for, smallest first, whatever unit each is written in.
+ *
+ * A row is a candidate when `convertThroughDensity` reaches it from the purchase's unit: its own
+ * unit always, at a ratio of 1 (6 eggs against lines of 2 and 3 pcs); another unit of its family
+ * (1 kg against 500 g); across mass and volume through the density (300 g of skyr against 3 tbsp).
+ * Sizes are compared in the purchase's unit; a row only shortened keeps its own unit. Float noise
+ * from a conversion is absorbed by `NOTHING_LEFT`, so 46.8 g strikes 3 tbsp whole and a 1e-12
+ * remainder shortens nothing.
+ *
+ * `struck` is what was taken, in the purchase's unit: what an undo gives back to the list.
+ */
+const _strikeList = async (ctx: MutationCtx, args: Args, weights: GramWeights) => {
+  const groceryListItems = await ctx.db
     .query("groceryListItems")
     .withIndex("by_household_id_and_ingredient_id", (q) =>
       q.eq("householdId", args.householdId).eq("ingredientId", args.ingredientId))
     .collect();
 
-  const matchingItems = groceryListItems
-    .filter((item) => item.unit === args.unit)
-    .sort((a, b) => a.quantity - b.quantity);
+  const candidates = groceryListItems
+    .map((item) => ({ item, size: convertThroughDensity(item.quantity, item.unit, args.unit, weights) }))
+    .filter((candidate): candidate is { item: Doc<"groceryListItems">; size: number } => candidate.size !== undefined)
+    .sort((a, b) => a.size - b.size);
 
   /** Only the rows struck whole are settled; a row only decremented keeps its claims pointing at it. */
-  const struckRowIds: Id<"groceryListItems">[] = [];
+  const struckRows: Doc<"groceryListItems">[] = [];
 
   /** Every list row the purchase struck or shortened: what the cook ticked off. */
   let touchedRows = 0;
 
-  let remainingQuantity = args.quantity;
-  for (const groceryListItem of matchingItems) {
-    if (remainingQuantity <= 0) break;
+  let remaining = args.quantity;
+  for (const { item, size } of candidates) {
+    if (remaining <= NOTHING_LEFT) break;
 
     touchedRows += 1;
 
-    if (groceryListItem.quantity <= remainingQuantity) {
-      await ctx.db.delete(groceryListItem._id);
-      struckRowIds.push(groceryListItem._id);
-      remainingQuantity -= groceryListItem.quantity;
+    if (size <= remaining + NOTHING_LEFT) {
+      await ctx.db.delete(item._id);
+      struckRows.push(item);
+      remaining = Math.max(0, remaining - size);
     } else {
-      await ctx.db.patch(groceryListItem._id, {
-        quantity: groceryListItem.quantity - remainingQuantity,
+      await ctx.db.patch(item._id, {
+        // `!` is safe: the reverse of the conversion that made this row a candidate.
+        quantity: item.quantity - convertThroughDensity(remaining, args.unit, item.unit, weights)!,
         updatedAt: Date.now(),
       });
-      remainingQuantity = 0;
+      remaining = 0;
     }
   }
+
+  return { struckRows, touchedRows, struck: args.quantity - remaining };
+};
+
+export const addToCellar = async (
+  ctx: MutationCtx,
+  args: Args,
+): Promise<AddedToCellar> => {
+  // Read first: the strike converts through its density, and the new row is dated from it.
+  const ingredient = await ctx.db.get(args.ingredientId);
+  const weights: GramWeights = ingredient ?? {};
+
+  const { struckRows, touchedRows, struck } = args.strikeList === false
+    ? { struckRows: [], touchedRows: 0, struck: 0 }
+    : await _strikeList(ctx, args, weights);
 
   // Recently-used is what the household has neither on the shelf nor on the list. It is now on the
   // shelf, so it is no longer a memory.
@@ -165,7 +191,6 @@ export const addToCellar = async (
 
   // A rough date, from how long this food keeps as a shop sells it. Only ever used to decide what
   // to cook first, and absent for an ingredient nothing has estimated, which reads as not urgent.
-  const ingredient = await ctx.db.get(args.ingredientId);
   const shelfLifeDays = ingredient?.shelfLifeDays;
   const now = Date.now();
 
@@ -195,20 +220,31 @@ export const addToCellar = async (
   // lot keeps it — the purchase only settles the part that was missing, and the reserved part is
   // still spoken for. `updatedAt` moves with the settlement, which is what lets the undo's
   // recency check tell this purchase's claims from an older one's.
-  for (const struckRowId of struckRowIds) {
+  //
+  // `groceryQuantity` moves from the struck row's unit into the purchase's, so the claims an undo
+  // captures — those naming the lot this purchase landed in — carry it in that lot's unit, which is
+  // what `removeFromCellar` reads.
+  //
+  // @limitation A claim that keeps its own lot is converted too, and may then sit in a unit its lot
+  // is not. Accepted: this purchase's undo never captures it, since it names another lot.
+  for (const row of struckRows) {
     const claims = await ctx.db
       .query("plannedMealIngredients")
-      .withIndex("by_grocery_list_item", (q) => q.eq("groceryListItemId", struckRowId))
+      .withIndex("by_grocery_list_item", (q) => q.eq("groceryListItemId", row._id))
       .collect();
 
     for (const claim of claims) {
       await ctx.db.patch(claim._id, {
         groceryListItemId: undefined,
         cellarItemId: claim.cellarItemId ?? cellarItemId,
+        // `!` is safe: the row was only struck because this same conversion answered.
+        groceryQuantity: claim.groceryQuantity === undefined
+          ? undefined
+          : convertThroughDensity(claim.groceryQuantity, row.unit, args.unit, weights)!,
         updatedAt: Date.now(),
       });
     }
   }
 
-  return { cellarItemId, struck: args.quantity - remainingQuantity, struckLines: touchedRows, ingredient };
+  return { cellarItemId, struck, struckLines: touchedRows, ingredient };
 };

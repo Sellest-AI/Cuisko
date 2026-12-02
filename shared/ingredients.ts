@@ -597,6 +597,35 @@ export const convertQuantity = (quantity: number, from: Unit, to: Unit): number 
   return (quantity * fromScale) / toScale;
 };
 
+/** Under this, a remainder is float noise from a conversion rather than a real quantity. */
+export const NOTHING_LEFT = 1e-9;
+
+/**
+ * A quantity rewritten in another unit, crossing mass and volume through the ingredient's density,
+ * or `undefined` when that needs a weight the catalog does not hold.
+ *
+ * 300 g of skyr at 1.04 g/ml is 288 ml, so 19.2 tbsp; 1 kg is 1000 g with no data at all. The same
+ * unit comes back unchanged — `pcs` included, which has no ratio to itself and must not go through
+ * one. Pieces are refused otherwise, even with a piece weight: "8 pcs of bread" against a 250 g
+ * baguette is the ambiguity `mergeGroupOf` already keeps out.
+ */
+export const convertThroughDensity = (
+  quantity: number,
+  from: Unit,
+  to: Unit,
+  weights: GramWeights,
+): number | undefined => {
+  if (from === to) return quantity;
+  if (from === "pcs" || to === "pcs") return undefined;
+
+  const target = { ...weights, defaultUnit: to };
+  const inStock = toStockUnit(quantity, from, target);
+  const perUnit = toStockUnit(1, to, target);
+  if (inStock === undefined || perUnit === undefined) return undefined;
+
+  return inStock / perUnit;
+};
+
 /** One recipe line as the merge sees it: which food, where it sits, and how much. */
 type MergeableLine = { ingredientId: string; position: number; quantity: number; unit: RecipeUnit };
 
