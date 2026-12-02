@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   compareDateTimes,
   compareDates,
+  dayLabelOf,
   mondayOf,
   parseDateParam,
   seedOfDayKey,
@@ -172,5 +173,44 @@ describe("seedOfDayKey", () => {
       expect(seedOfDayKey(key)).toBeGreaterThanOrEqual(0);
       expect(seedOfDayKey(key)).toBeLessThan(1);
     }
+  });
+
+  /**
+   * A Monday's day key and its week key are the same string. Hashed alike, the Explore grid and the
+   * home's ideas opened the catalog at the same point, and showed the same recipes all Monday.
+   */
+  test("a Monday gives another seed than its week's ideas", () => {
+    expect(seedOfDayKey("2026-11-30")).not.toBe(seedOfWeekKey("2026-11-30"));
+  });
+
+  /**
+   * FNV-1a alone put each day 0.4% from the next, the range read as a circle since the window
+   * wraps: the Explore grid hardly moved overnight.
+   */
+  test("puts each day far from the next", () => {
+    const seeds = ["2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"].map(seedOfDayKey);
+
+    for (let index = 1; index < seeds.length; index++) {
+      const distance = Math.abs(seeds[index]! - seeds[index - 1]!);
+      expect(Math.min(distance, 1 - distance)).toBeGreaterThan(0.05);
+    }
+  });
+});
+
+describe("dayLabelOf", () => {
+  const THURSDAY = new Date(2026, 11, 3);
+
+  /**
+   * Hermes drops the day number when `weekday` and `day` are asked together: the home's heading
+   * read "jeudi" with no 3. The number is composed by hand, so no engine can lose it.
+   */
+  test("puts the day number after the weekday, in every locale", () => {
+    expect(dayLabelOf(THURSDAY, "fr")).toBe("jeudi 3");
+    expect(dayLabelOf(THURSDAY, "en")).toBe("Thursday 3");
+  });
+
+  test("shortens the weekday on request", () => {
+    expect(dayLabelOf(THURSDAY, "fr", { weekday: "short" })).toBe("jeu. 3");
+    expect(dayLabelOf(THURSDAY, "en", { weekday: "short" })).toBe("Thu 3");
   });
 });

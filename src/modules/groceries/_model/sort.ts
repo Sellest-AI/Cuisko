@@ -9,6 +9,7 @@
  */
 
 import { CATEGORIES, type Category } from "@shared/categories";
+import { NOTHING_LEFT } from "@shared/ingredients";
 import { MEAL_SLOTS, type MealSlot } from "@shared/mealSlots";
 
 import { compareRows, matchesRef, type PendingIngredient, type Plate, type Snapshot, type StockRow } from "./model";
@@ -38,12 +39,6 @@ export type ToBuyGroup = {
   heading: ToBuyHeading;
   rows: StockRow[];
 };
-
-/**
- * Under this, what is left of a row after the plates took their shares is float noise from a
- * conversion, not something the shopper typed. Same threshold as the server's `NOTHING_LEFT`.
- */
-const NOTHING_LEFT = 1e-9;
 
 /** Soonest first: by day, then by the order the day's slots are eaten in. */
 const _byCookTime = (a: Plate, b: Plate) =>

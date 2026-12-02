@@ -163,8 +163,8 @@ export const recipes = defineTable({
   // The same window inside one cuisine: the Explore page's tile, read with `userId` unset, so the
   // catalog only (`catalogShelf`).
   .index("by_user_and_is_archived_and_cuisine_and_shuffle_key", ["userId", "isArchived", "cuisine", "shuffleKey"])
-  // "Which recipe of this cook already came from this page" — the dedupe / re-import question.
-  // No query reads it yet; it is declared with the column so the answer is indexed from day one.
+  // "Which recipe of this cook, or of the catalog (`userId` unset), came from this page": the
+  // catalog import's dedupe (`findCatalogRowBySource`). Archived rows included: it has no `isArchived`.
   .index("by_user_and_source_url", ["userId", "sourceUrl"])
   // "Does any cook have a live recipe from this video": a share of a reel someone already imported
   // returns that recipe instead of paying for it again (`importVideo`, `findBySource`). Live rows

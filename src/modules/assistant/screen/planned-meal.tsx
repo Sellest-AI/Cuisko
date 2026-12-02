@@ -1,4 +1,5 @@
 import type { MealPlanned } from "@shared/assistant";
+import { dayLabelOf } from "@shared/dates";
 import { durationTextOf } from "@shared/recipes";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
@@ -37,7 +38,7 @@ export const PlannedMeal = ({ meal, changeKey }: Props) => {
 
   if (isLoading || !card) return null;
 
-  const day = date.toLocaleDateString(resolveLocale(), { weekday: "long", day: "numeric" });
+  const day = dayLabelOf(date, resolveLocale());
   const mealName = tPlanning(slot === "dinner" ? "Meal.dinner" : "Meal.lunch");
 
   return (

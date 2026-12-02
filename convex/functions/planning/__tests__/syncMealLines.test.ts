@@ -7,6 +7,7 @@ import type { Doc, Id } from "@convex/_generated/dataModel";
 import type { Unit } from "@shared/ingredients";
 
 import schema from "../../../schema";
+import { scaleLines } from "../scaleLines";
 import type { Need, Stock } from "../selectMeals";
 import { syncMealLines, type MealLine } from "../syncMealLines";
 
@@ -192,7 +193,7 @@ describe("functions/planning/syncMealLines", () => {
     expect(await listOf(home)).toMatchObject([{ quantity: 0.5, unit: "kg" }]);
   });
 
-  test("buys a missing pinch at its own default quantity, not at the amount the recipe asks for", async () => {
+  test("buys a missing pinch with no density at its own default quantity, not at the amount the recipe asks for", async () => {
     const home = await household();
     const meal = await plate(home);
     const thyme = await ingredient({ category: "HERB", defaultUnit: "g", defaultQuantity: 20 });
@@ -203,6 +204,68 @@ describe("functions/planning/syncMealLines", () => {
     expect(await ledgerOf(meal)).toMatchObject([
       { sourceQuantity: 1, sourceUnit: "tsp", quantity: 0, groceryQuantity: 20 },
     ]);
+  });
+
+  /** Issue 53: a pinch it can measure lists what the recipe asks for, not a 40 g pot. */
+  test("buys a missing pinch with a density at its own amount", async () => {
+    const home = await household();
+    const meal = await plate(home);
+    const cinnamon = await ingredient({ category: "SPICE", defaultUnit: "g", defaultQuantity: 40, gramsPerMl: 0.5 });
+
+    await sync(home, meal, [{ need: { ingredientId: cinnamon, quantity: 1, unit: "tsp", kind: "pinch" } }]);
+
+    expect(await listOf(home)).toMatchObject([{ quantity: 2.5, unit: "g" }]);
+    expect(await ledgerOf(meal)).toMatchObject([{ quantity: 0, groceryQuantity: 2.5 }]);
+  });
+
+  /** Issue 53, end to end from the recipe line: 3.4 tbsp of ketchup is 58 g on the list, not the 500 g bottle. */
+  test("lists 58 g for 3.4 tbsp of ketchup when none is owned", async () => {
+    const home = await household();
+    const meal = await plate(home);
+    const facts = { category: "CONDIMENT", defaultUnit: "g", defaultQuantity: 500, gramsPerMl: 1.14 } as const;
+    const ketchup = await ingredient(facts);
+    const [need] = scaleLines([{ ingredientId: ketchup, quantity: 3.4, unit: "tbsp", ingredient: facts }], {
+      recipeServings: 1,
+      servings: 1,
+    });
+
+    await sync(home, meal, [{ need: need! }]);
+
+    const [row] = await listOf(home);
+    expect(row).toMatchObject({ unit: "g" });
+    expect(row!.quantity).toBeCloseTo(58.14);
+  });
+
+  /**
+   * One food, a pinch on one plate and measured on another: each lists its own amount, on one row,
+   * whatever the order. Today's jar rule made it a 1 l bottle plus 30 ml.
+   */
+  describe("a week mixing a pinch and a measured line of one food", () => {
+    const OIL = { category: "OIL", defaultUnit: "ml", defaultQuantity: 1000, gramsPerMl: 0.91 } as const;
+    const pinchOf = (oil: Id<"ingredients">): LineSpec => ({ need: { ingredientId: oil, quantity: 1, unit: "tsp", kind: "pinch" } });
+    const measuredOf = (oil: Id<"ingredients">): LineSpec => ({
+      need: { ingredientId: oil, quantity: 2, unit: "tbsp", kind: "measured", amount: 30 },
+    });
+
+    test("the pinch first, then the measured line, lists 35 ml", async () => {
+      const home = await household();
+      const oil = await ingredient(OIL);
+
+      const left = await sync(home, await plate(home), [pinchOf(oil)]);
+      await sync(home, await plate(home), [measuredOf(oil)], left);
+
+      expect(await listOf(home)).toMatchObject([{ unit: "ml", quantity: 35 }]);
+    });
+
+    test("the measured line first, then the pinch, lists 35 ml", async () => {
+      const home = await household();
+      const oil = await ingredient(OIL);
+
+      const left = await sync(home, await plate(home), [measuredOf(oil)]);
+      await sync(home, await plate(home), [pinchOf(oil)], left);
+
+      expect(await listOf(home)).toMatchObject([{ unit: "ml", quantity: 35 }]);
+    });
   });
 
   /**

@@ -43,7 +43,9 @@ of them (${_languages}) and read by whichever one the reader picked.
 - Not food — washing-up liquid, a bin bag, batteries, dog food: "not-food".
 - Food, but not an INGREDIENT — a finished dish ("lasagne", "pizza margherita"), a restaurant meal,
   a brand of ready meal, a whole menu, or a sentence rather than a thing: "not-an-ingredient".
-- Illegible, a random string of letters, or a word in no language you recognise: "not-food".
+- Illegible, a random string of letters, or a word in no language you recognise: "unreadable".
+  Never "not-food" for these: a non-food still goes on the shopper's list as a product, and a
+  keyboard slip must not.
 
 A brand named beside the food does not make it a ready meal: the shopper typed a food, and a source
 merely knows a bottle of it. Write the food's row and let the brand be an alias.

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Dimensions, LayoutChangeEvent, StyleSheet, View } from "react-native";
+import { Dimensions, Keyboard, LayoutChangeEvent, StyleSheet, View } from "react-native";
 
 import { QuantityOption } from "@ui/cards/quantity-option";
 import { Trash2 } from "@ui/icons";
@@ -90,10 +90,13 @@ const Picker = ({
   /**
    * One tap answers the question and leaves. Nothing to confirm: every amount on offer is
    * reversible from the card the sheet just came from.
+   *
+   * The keyboard is dismissed by hand: closing the sheet does not blur the amount field.
    */
   const choose = useCallback(
     (amount: number) => {
       submit(amount);
+      Keyboard.dismiss();
       onClose();
     },
     [submit, onClose],

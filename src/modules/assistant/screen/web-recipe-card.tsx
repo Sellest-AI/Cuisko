@@ -43,11 +43,18 @@ type WebRecipeCardProps = {
  * Under it, one button that changes with the import: Add, then "42% • Adding…" with no icon while
  * it imports (pressing does nothing then), then a check and "In your recipes" once it is there,
  * which opens it. A failed import shows a cross and Retry, with the failure's title under the
- * button. A lost import is still `importing`, held at 95 %, until the entry goes (`useImportWebRecipe`).
+ * button. A lost import is still `importing`, held at 95 %, until its recipe exists, or else until
+ * the entry goes (`useImportWebRecipe`).
  *
- * @limitation "In your recipes" is what this app remembers adding, not what the cook holds: a
- * recipe deleted after its add leaves the card done, opening a recipe that is gone, and the page
- * cannot be added again from this card until the app restarts.
+ * @limitation "In your recipes" is what this app remembers adding, or a live recipe from the page:
+ * a recipe deleted after an add from this app leaves the card done, opening a recipe that is gone,
+ * and the page cannot be added again from this card until the app restarts.
+ *
+ * @limitation The live recipe that makes the card done can be another cook's: a page someone else
+ * imported after the chat found it shows "In your recipes", opens their copy, and Add does nothing.
+ * **Accepted because** it takes another cook importing the same page within the same chat.
+ * **Until fixed**, that cook's page never reaches this cook's recipes from the card. **The fix** is
+ * to have `findImported` say whose recipe matched, and offer Add on another cook's.
  */
 const WebRecipeCard = ({ recipe, state, progress, errorText, onAdd, onOpen }: WebRecipeCardProps) => {
   const t = useTranslations("Assistant");

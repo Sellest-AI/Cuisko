@@ -87,6 +87,15 @@ describe("toSanitizedIngredient", () => {
       .toEqual({ verdict: "refused", reason: "not-an-ingredient" });
   });
 
+  /**
+   * An illegible word is refused apart from a non-food. The shopper's bar puts a non-food on the
+   * list as a product, so a keyboard slip refused as `not-food` would become one.
+   */
+  it("refuses an illegible word as unreadable, not as a non-food", () => {
+    expect(toSanitizedIngredient({ verdict: "unreadable", facts: null }))
+      .toEqual({ verdict: "refused", reason: "unreadable" });
+  });
+
   it("marks a name the model rendered as machine, and one a source stated as authored", () => {
     const hits: LookupHit[] = [{ source: "foodComposition", names: { fr: ["Carotte"] } }];
     const facts = _new(_answer(), hits);

@@ -13,6 +13,7 @@ import { Text } from "@ui/text";
 import { theme } from "theme";
 import { useTranslations, type TranslationKeys } from "translations";
 
+import { dayLabelOf } from "@shared/dates";
 import { NO_EMOJI } from "@shared/ingredients";
 
 import { useLocale } from "~/hooks/useLocale";
@@ -94,8 +95,6 @@ const FAILED_EMOJI = "\u{26A0}\u{FE0F}";
 
 /** The reason keys, which are worded per locale — the union is the model's, the wording is not. */
 const REASON_KEY: Record<PendingFailure, TranslationKeys<"Groceries">> = {
-  "not-food": "Pending.not_food",
-  "not-an-ingredient": "Pending.not_an_ingredient",
   unreadable: "Pending.unreadable",
   error: "Pending.error",
   limited: "Pending.limited",
@@ -160,7 +159,7 @@ const SubHeader = ({ heading, style }: { heading: NonNullable<ToBuyHeading>; sty
           : t("Groups.unplanned");
 
   const day = heading.kind === "plate"
-    ? heading.date.toLocaleDateString(locale, { weekday: "long", day: "numeric" })
+    ? dayLabelOf(heading.date, locale)
     : "";
   const caption = heading.kind === "plate"
     ? `${day.charAt(0).toLocaleUpperCase(locale) + day.slice(1)}  ·  ${tPlanning(`Meal.${heading.slot}`)}`

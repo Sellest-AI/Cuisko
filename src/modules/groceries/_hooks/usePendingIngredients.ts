@@ -8,6 +8,7 @@ import { api } from "~/lib/convex/api";
 import { useAction } from "~/lib/convex/client";
 
 import { useGhosts } from "./useGhosts";
+import { useProductActions } from "./useProductActions";
 import { useStockActions } from "./useStockActions";
 import type { PendingIntent, StockRef } from "../_model/model";
 
@@ -25,6 +26,10 @@ import type { PendingIntent, StockRef } from "../_model/model";
  * doc. Those are different cards, and this is the only place that can still tell them apart: one
  * step further out the promise is gone.
  *
+ * **A refusal is not always a failure.** A word read and judged not an ingredient (washing-up
+ * liquid, a ready meal) goes on the list as a product, through `useProductActions.place` and under
+ * the same ghost. Only `unreadable` stays a failed card.
+ *
  * Adding the line is `useStockActions.apply`, unchanged. The resolver returns an id and never
  * touches the list, so what the ingredient becomes — stock in the cellar or a line to buy — is
  * still the caller's `intent`, exactly as it is for an ingredient the catalog already held.
@@ -39,6 +44,7 @@ export const usePendingIngredients = () => {
   const { pending, raise, drop, fail } = useGhosts();
   const locale = useLocale();
   const { apply } = useStockActions();
+  const { place: placeProduct } = useProductActions();
   const { action: resolve } = useAction(api.router.ingredients.resolve.authed);
 
   const add = useCallback(
@@ -67,8 +73,13 @@ export const usePendingIngredients = () => {
         return;
       }
 
+      // Only a word the server could not read is still a failure. One it read and judged not to be
+      // an ingredient — washing-up liquid, a ready meal — is something the shopper wants to buy all
+      // the same, so it goes on the list as a product, under the same ghost. A recipe's lines are
+      // resolved on the server and never reach this branch, so the catalog's refusal stands there.
       if (resolved.status === "refused") {
-        fail(id, resolved.reason);
+        if (resolved.reason === "unreadable") fail(id, "unreadable");
+        else await placeProduct(id, name, unit, amount);
         return;
       }
 
@@ -94,7 +105,7 @@ export const usePendingIngredients = () => {
 
       drop(id);
     },
-    [raise, drop, fail, apply, locale, resolve],
+    [raise, drop, fail, apply, placeProduct, locale, resolve],
   );
 
   /** The shopper striking off a ghost that failed. There is nothing to delete but this atom. */

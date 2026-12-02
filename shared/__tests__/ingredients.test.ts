@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   convertQuantity,
+  convertThroughDensity,
   eatenGrams,
   edibleGrams,
   FAT_USE_SHARE,
@@ -443,6 +444,16 @@ describe("pickQuantity", () => {
   test("reads undefined the same as null", () => {
     expect(pickQuantity({ amount: undefined, unit: undefined }, GNOCCHI)).toEqual({ amount: 500, unit: "g" });
   });
+
+  /**
+   * "6 tortilla" is six of them. A bare number is a count, and a row sold by the piece counts in
+   * pieces — so the count is honoured, where it used to give the row's default of 8.
+   */
+  test("reads a bare amount as pieces on a row sold by the piece", () => {
+    const TORTILLA = { defaultQuantity: 8, defaultUnit: "pcs" as const };
+
+    expect(pickQuantity({ amount: 6, unit: null }, TORTILLA)).toEqual({ amount: 6, unit: "pcs" });
+  });
 });
 
 describe("fromStockUnit", () => {
@@ -501,6 +512,35 @@ describe("unitScale", () => {
 
   test("has no place for pieces", () => {
     expect(unitScale("pcs")).toBeUndefined();
+  });
+});
+
+describe("convertThroughDensity", () => {
+  const SKYR = { gramsPerMl: 1.04 };
+
+  /** 300 g at 1.04 g/ml is 288.46 ml, which is 19.23 tbsp: the skyr of issue 53. */
+  test("crosses mass and volume through the density", () => {
+    expect(convertThroughDensity(300, "g", "tbsp", SKYR)).toBeCloseTo(19.23);
+    expect(convertThroughDensity(3, "tbsp", "g", SKYR)).toBeCloseTo(46.8);
+  });
+
+  test("converts within a family with no data", () => {
+    expect(convertThroughDensity(1, "kg", "g", {})).toBe(1000);
+    expect(convertThroughDensity(2, "tbsp", "ml", {})).toBe(30);
+  });
+
+  test("refuses to cross mass and volume with no density", () => {
+    expect(convertThroughDensity(300, "g", "tbsp", {})).toBeUndefined();
+  });
+
+  /** The common case, a purchase in the line's own unit, must not go through any ratio. */
+  test("returns the same unit unchanged, pcs included", () => {
+    expect(convertThroughDensity(6, "pcs", "pcs", {})).toBe(6);
+  });
+
+  test("refuses pieces against any other unit, even with a piece weight", () => {
+    expect(convertThroughDensity(2, "pcs", "g", { gramsPerPiece: 150 })).toBeUndefined();
+    expect(convertThroughDensity(300, "g", "pcs", { gramsPerPiece: 150 })).toBeUndefined();
   });
 });
 

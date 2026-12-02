@@ -33,18 +33,33 @@ export const weekKeyOf = (date: Date): string => {
 export const mondayOf = (key: string): number => Date.parse(`${key}T00:00:00Z`);
 
 /**
- * FNV-1a over `key`, as a fraction in [0, 1). Deterministic by design: the same key must redraw
+ * FNV-1a over `key`, as its unsigned 32-bit hash. Deterministic by design: the same key must redraw
  * the same picks wherever it is asked from, so this is integer hash math rather than
  * `Math.random()`.
  */
-const _hashKey = (key: string): number => {
+const _fnv1a = (key: string): number => {
   let hash = 0x811c9dc5;
   for (let index = 0; index < key.length; index++) {
     hash ^= key.charCodeAt(index);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0) / 2 ** 32;
+  return hash >>> 0;
 }
+
+/** `_fnv1a` as a fraction in [0, 1). */
+const _hashKey = (key: string): number => _fnv1a(key) / 2 ** 32;
+
+/**
+ * murmur3's finalizer: every input bit moves every output bit. FNV-1a alone does not — keys that
+ * differ in their last character land within a fraction of a percent of each other, so one day's
+ * seed opened the catalog next to the day before's and the grid barely changed.
+ */
+const _avalanche = (bits: number): number => {
+  let hash = bits;
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return (hash ^ (hash >>> 16)) >>> 0;
+};
 
 /** The shuffle seed a week of ideas derives from, out of its `weekKeyOf` key. */
 export const seedOfWeekKey = (key: string): number => _hashKey(key);
@@ -52,8 +67,25 @@ export const seedOfWeekKey = (key: string): number => _hashKey(key);
 /**
  * The shuffle seed a day's catalog shelf derives from, out of its `toDateParam` key: the same
  * picks all day, new ones the next.
+ *
+ * Mixed, for two reasons. A Monday's day key IS its week key: hashed like it, the Explore grid
+ * opened the catalog where the home's ideas did, and both showed the same recipes every Monday.
+ * And consecutive days differ in their last character only, which FNV-1a alone barely spreads.
  */
-export const seedOfDayKey = (key: string): number => _hashKey(key);
+export const seedOfDayKey = (key: string): number => _avalanche(_fnv1a(key)) / 2 ** 32;
+
+/**
+ * A day's heading, "jeudi 3" or "Thursday 3": the weekday in `locale`, then the day of the month.
+ *
+ * Composed by hand rather than asking `toLocaleDateString` for `{ weekday, day }`, because Hermes
+ * drops the day number from that pair and the heading read "jeudi" alone. The weekday on its own
+ * comes through every engine.
+ */
+export const dayLabelOf = (
+  date: Date,
+  locale: string,
+  { weekday = "long" }: { weekday?: "long" | "short" } = {},
+): string => `${date.toLocaleDateString(locale, { weekday })} ${date.getDate()}`;
 
 /**
  * A `YYYY-MM-DD` route param, or nothing.

@@ -104,8 +104,8 @@ describe("functions/planning/scaleLines", () => {
     test.each<[Category, Unit]>([
       ["SPICE", "tsp"],
       ["HERB", "pcs"],
-      ["CONDIMENT", "tbsp"],
-      ["OIL", "tbsp"],
+      ["CONDIMENT", "tsp"],
+      ["OIL", "tsp"],
       ["SWEETENER", "tsp"],
     ])("reads a %s in %s as a pinch, never measured", (category, unit) => {
       const [need] = scaleLines([line(1, unit, { category, gramsPerPiece: 5, gramsPerMl: 1 })], {
@@ -134,6 +134,59 @@ describe("functions/planning/scaleLines", () => {
       });
 
       expect(need).toMatchObject({ kind: "measured", amount: 200 });
+    });
+
+    /**
+     * A pinch is a spoon line of at most 1 tsp (5 ml). The threshold is a volume, never grams: a
+     * spoon weighs a different amount for each food (issue 53).
+     */
+    describe("a pinch is at most 1 tsp", () => {
+      const scaled = (quantity: number, unit: RecipeUnit, ingredient: Partial<ScalableLine["ingredient"]>) =>
+        scaleLines([line(quantity, unit, ingredient)], { recipeServings: 1, servings: 1 })[0];
+
+      test.each<[number, Unit]>([
+        [1, "tsp"],
+        [0.5, "tsp"],
+        [1 / 3, "tbsp"],
+      ])("reads %s %s of a staple as a pinch", (quantity, unit) => {
+        expect(scaled(quantity, unit, { category: "SPICE", gramsPerMl: 0.5 })?.kind).toBe("pinch");
+      });
+
+      /** 3.4 tbsp of ketchup is 51 ml, 58 g: a real quantity, not a bottle to buy whole. */
+      test("measures 3.4 tbsp of ketchup like any other line", () => {
+        const need = scaled(3.4, "tbsp", { category: "CONDIMENT", gramsPerMl: 1.14 });
+
+        expect(need?.kind).toBe("measured");
+        expect(need?.kind === "measured" && need.amount).toBeCloseTo(58.14);
+      });
+
+      test("measures 1 tbsp of oil, which is more than 1 tsp", () => {
+        const need = scaled(1, "tbsp", { category: "OIL", defaultUnit: "ml" });
+
+        expect(need).toMatchObject({ kind: "measured", amount: 15 });
+      });
+
+      /** The threshold reads the plate's amount: 1 tsp for 2, cooked for 4, is 2 tsp. */
+      test("reads the scaled amount, not the recipe's", () => {
+        const [need] = scaleLines([line(1, "tsp", { category: "SPICE", gramsPerMl: 0.5 })], {
+          recipeServings: 2,
+          servings: 4,
+        });
+
+        expect(need).toMatchObject({ kind: "measured", amount: 5 });
+      });
+
+      /**
+       * Measured with no density, 2 tbsp of a spice would be unmeasured, never covered: on the list
+       * every week beside a full jar. Kept a pinch instead, as before the threshold.
+       */
+      test("keeps a pinch a spoon line it cannot measure", () => {
+        expect(scaled(2, "tbsp", { category: "SPICE" })?.kind).toBe("pinch");
+      });
+
+      test("keeps a piece of a herb a pinch, whatever the count", () => {
+        expect(scaled(3, "pcs", { category: "HERB", gramsPerPiece: 0.2 })?.kind).toBe("pinch");
+      });
     });
 
     test("does not treat a spoonful of a non-staple as a pinch", () => {

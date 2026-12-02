@@ -331,6 +331,7 @@ import type * as router_recipes_createOne from "../router/recipes/createOne.js";
 import type * as router_recipes_deleteOne from "../router/recipes/deleteOne.js";
 import type * as router_recipes_exportCatalog from "../router/recipes/exportCatalog.js";
 import type * as router_recipes_findBySource from "../router/recipes/findBySource.js";
+import type * as router_recipes_findImported from "../router/recipes/findImported.js";
 import type * as router_recipes_findWebRecipe from "../router/recipes/findWebRecipe.js";
 import type * as router_recipes_generateImages from "../router/recipes/generateImages.js";
 import type * as router_recipes_getAll from "../router/recipes/getAll.js";
@@ -705,6 +706,7 @@ declare const fullApi: ApiFromModules<{
   "router/recipes/deleteOne": typeof router_recipes_deleteOne;
   "router/recipes/exportCatalog": typeof router_recipes_exportCatalog;
   "router/recipes/findBySource": typeof router_recipes_findBySource;
+  "router/recipes/findImported": typeof router_recipes_findImported;
   "router/recipes/findWebRecipe": typeof router_recipes_findWebRecipe;
   "router/recipes/generateImages": typeof router_recipes_generateImages;
   "router/recipes/getAll": typeof router_recipes_getAll;

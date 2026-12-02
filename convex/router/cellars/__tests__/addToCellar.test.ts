@@ -118,7 +118,7 @@ describe("router/cellars/addToCellar", () => {
     const t = convexTest(schema, modules);
     const { userId, householdId, ingredientId } = await seedHousehold(t);
 
-    const id = await t
+    const { cellarItemId: id } = await t
       .withIdentity(asUser(userId))
       .mutation(api.router.cellars.addToCellar.authed, { householdId, ingredientId, unit: "pcs", quantity: 4 });
 
@@ -126,6 +126,22 @@ describe("router/cellars/addToCellar", () => {
     expect(items).toHaveLength(1);
     expect(items[0]!._id).toBe(id);
     expect(items[0]!.quantity).toBe(4);
+  });
+
+  /** The grocery screen's receipt settles what the server struck: it cannot convert units itself. */
+  test("returns the row it landed on and what it struck off the list", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, householdId, ingredientId } = await seedHousehold(t);
+    await t.run((ctx) =>
+      ctx.db.insert("groceryListItems", { householdId, ingredientId, unit: "pcs", quantity: 2, updatedAt: Date.now() }),
+    );
+
+    const added = await t
+      .withIdentity(asUser(userId))
+      .mutation(api.router.cellars.addToCellar.authed, { householdId, ingredientId, unit: "pcs", quantity: 6 });
+
+    const [row] = await t.run((ctx) => ctx.db.query("cellarItems").collect());
+    expect(added).toEqual({ cellarItemId: row!._id, struck: 2 });
   });
 
   test("merges into an existing item of the same ingredient and unit instead of duplicating", async () => {
@@ -195,7 +211,7 @@ describe("router/cellars/addToCellar", () => {
       return { groceryRowId, claimId };
     });
 
-    const cellarItemId = await t
+    const { cellarItemId } = await t
       .withIdentity(asUser(userId))
       .mutation(api.router.cellars.addToCellar.authed, { householdId, ingredientId, unit: "pcs", quantity: 4 });
 
@@ -245,7 +261,7 @@ describe("router/cellars/addToCellar", () => {
       return { claimId, reservedLotId };
     });
 
-    const landedOn = await t
+    const { cellarItemId: landedOn } = await t
       .withIdentity(asUser(userId))
       .mutation(api.router.cellars.addToCellar.authed, { householdId, ingredientId, unit: "pcs", quantity: 4 });
     expect(landedOn).not.toBe(reservedLotId);
@@ -473,6 +489,113 @@ describe("router/cellars/addToCellar._internal", () => {
 });
 
 /**
+ * A purchase strikes a list line by quantity, whatever unit either is written in: converted within a
+ * family (1 kg onto 500 g), and across mass and volume by the ingredient's density (300 g of skyr
+ * onto 3 tbsp). With no conversion, nothing is struck (issue 53).
+ */
+describe("router/cellars/addToCellar across units", () => {
+  const seedFood = (t: ReturnType<typeof convexTest>, food: { gramsPerMl?: number }) =>
+    t.run((ctx) =>
+      ctx.db.insert("ingredients", {
+        name: { values: { en: "Skyr" }, meta: {} },
+        category: "DAIRY",
+        emoji: "🥛",
+        defaultUnit: "g",
+        defaultQuantity: 500,
+        ...food,
+        nutrition: { calories: 60, protein: 10, fat: 0, carbohydrates: 4 },
+        updatedAt: Date.now(),
+      }),
+    );
+
+  const seedLine = (
+    t: ReturnType<typeof convexTest>,
+    line: { householdId: Id<"households">; ingredientId: Id<"ingredients">; unit: "tbsp" | "g" | "kg"; quantity: number },
+  ) => t.run((ctx) => ctx.db.insert("groceryListItems", { ...line, updatedAt: Date.now() }));
+
+  const buy = (
+    t: ReturnType<typeof convexTest>,
+    who: { userId: Id<"users">; householdId: Id<"households">; ingredientId: Id<"ingredients"> },
+    unit: "g" | "kg",
+    quantity: number,
+  ) =>
+    t.mutation(internal.router.cellars.addToCellar._internal, {
+      householdId: who.householdId, actor: who.userId, ingredientId: who.ingredientId, unit, quantity,
+    });
+
+  const listRows = (t: ReturnType<typeof convexTest>) => t.run((ctx) => ctx.db.query("groceryListItems").collect());
+
+  test("300 g of skyr strikes a 3 tbsp line, and reports what it struck in grams", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, householdId } = await seedHousehold(t);
+    const ingredientId = await seedFood(t, { gramsPerMl: 1.04 });
+    await seedLine(t, { householdId, ingredientId, unit: "tbsp", quantity: 3 });
+
+    const added = await buy(t, { userId, householdId, ingredientId }, "g", 300);
+
+    expect(await listRows(t)).toEqual([]);
+    expect(added.struck).toBeCloseTo(46.8);
+  });
+
+  test("1 kg strikes a 500 g line", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, householdId } = await seedHousehold(t);
+    const ingredientId = await seedFood(t, {});
+    await seedLine(t, { householdId, ingredientId, unit: "g", quantity: 500 });
+
+    const added = await buy(t, { userId, householdId, ingredientId }, "kg", 1);
+
+    expect(await listRows(t)).toEqual([]);
+    expect(added.struck).toBeCloseTo(0.5);
+  });
+
+  test("0.2 kg shortens a 500 g line to 300 g, in the line's own unit", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, householdId } = await seedHousehold(t);
+    const ingredientId = await seedFood(t, {});
+    await seedLine(t, { householdId, ingredientId, unit: "g", quantity: 500 });
+
+    await buy(t, { userId, householdId, ingredientId }, "kg", 0.2);
+
+    expect(await listRows(t)).toMatchObject([{ unit: "g", quantity: 300 }]);
+  });
+
+  /** The undo reads a settled claim's figure in the unit of the lot it names: grams, here, not spoons. */
+  test("a claim on a struck spoon row carries its groceryQuantity in the purchase's unit", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, householdId } = await seedHousehold(t);
+    const ingredientId = await seedFood(t, { gramsPerMl: 1.04 });
+    const plannedMealId = await seedPlate(t, householdId);
+    const rowId = await seedLine(t, { householdId, ingredientId, unit: "tbsp", quantity: 3 });
+    const claimId = await t.run((ctx) =>
+      ctx.db.insert("plannedMealIngredients", {
+        plannedMealId, ingredientId, sourceQuantity: 3, sourceUnit: "tbsp", quantity: 45, unit: "ml",
+        groceryQuantity: 3, groceryListItemId: rowId, updatedAt: Date.now(),
+      }),
+    );
+
+    const added = await buy(t, { userId, householdId, ingredientId }, "g", 300);
+
+    const claim = await t.run((ctx) => ctx.db.get(claimId));
+    expect(claim).toMatchObject({ cellarItemId: added.cellarItemId });
+    expect(claim!.groceryListItemId).toBeUndefined();
+    expect(claim!.groceryQuantity).toBeCloseTo(46.8);
+  });
+
+  test("grams strike no spoon line of a food with no density", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, householdId } = await seedHousehold(t);
+    const ingredientId = await seedFood(t, {});
+    await seedLine(t, { householdId, ingredientId, unit: "tbsp", quantity: 3 });
+
+    const added = await buy(t, { userId, householdId, ingredientId }, "g", 300);
+
+    expect(await listRows(t)).toMatchObject([{ unit: "tbsp", quantity: 3 }]);
+    expect(added.struck).toBe(0);
+  });
+});
+
+/**
  * The undo of a removal puts the stock back without buying anything: "retire 2 oeufs" then Annuler
  * must leave the 2 eggs the cook still wants on the list.
  */
@@ -502,7 +625,7 @@ describe("router/cellars/addToCellar reports the purchase", () => {
     await seedListLine(t, householdId, ingredientId, 2);
     await seedListLine(t, householdId, ingredientId, 3);
 
-    const cellarItemId = await t
+    const { cellarItemId } = await t
       .withIdentity(asUser(userId))
       .mutation(api.router.cellars.addToCellar.authed, { householdId, ingredientId, unit: "pcs", quantity: 6 });
 

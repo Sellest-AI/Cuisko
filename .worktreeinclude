@@ -1,0 +1,5 @@
+# Gitignored files Claude Code copies into each new worktree, so a session there can run
+# `pnpm convex:dev`, `pnpm start` and the catalog and prod scripts. `.env.example` is tracked,
+# so git already puts it there.
+.env
+.env.*

@@ -17,7 +17,7 @@ import { useRecipe } from "~/modules/recipes/hooks";
 
 import { SectionLabel } from "@ui/section-label";
 import { usePlanRecipe, type PlannableDay } from "../_hooks/usePlanRecipe";
-import { toDateParam } from "@shared/dates";
+import { dayLabelOf, toDateParam } from "@shared/dates";
 import {
   addDays,
   isSameDay,
@@ -102,7 +102,7 @@ const Picker = ({ recipeId, onPlanned }: { recipeId: string; onPlanned: (date: s
   /** The recipe is being asked for; an empty sheet beats a slider that jumps when the seed lands. */
   if (!recipe || servings === undefined) return <Measured style={styles.empty} />;
 
-  const dateLabel = (date: Date) => date.toLocaleDateString(locale, { weekday: "short", day: "numeric" });
+  const dateLabel = (date: Date) => dayLabelOf(date, locale, { weekday: "short" });
 
   /**
    * The first two tiles say when rather than which date: "mar. 29" on the first tile did not read

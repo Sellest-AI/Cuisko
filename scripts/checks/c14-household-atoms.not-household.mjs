@@ -48,6 +48,8 @@ export const NOT_HOUSEHOLD = {
     "web pages this app added from the chat, and the recipe each became; recipes are not household-scoped (ADR 0014)",
   "src/modules/recipes/_hooks/atoms.ts:verificationsAtom":
     "an admin's checks of recipes against their source pages; recipes are not household-scoped (ADR 0014)",
+  "src/modules/recipes/_hooks/atoms.ts:imageRegenerationsAtom":
+    "an admin's image renders of recipes; recipes are not household-scoped (ADR 0014)",
   "src/ui/hooks/useReduceMotion.ts:reduceMotionAtom":
     "the device's reduced-motion setting, read from the OS: about the phone, never a kitchen",
 };

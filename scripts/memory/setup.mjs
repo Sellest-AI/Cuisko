@@ -4,6 +4,8 @@
  * The memory is encrypted on GitHub by transcrypt. A clone gets ciphertext until transcrypt is
  * configured with the owner's key, which lives in `.env.local` as MEMORY_KEY. This script checks
  * the prerequisites and configures transcrypt once per clone; every worktree shares that config.
+ * A worktree checked out without the smudge filter still holds ciphertext under that config: setup
+ * checks those files out again, so they decrypt.
  * It also checks that .claude/settings.json still holds the memory's lines, and creates the dream
  * stamps (spec §7.6), so the first dream reads only sessions newer than the setup.
  *
@@ -32,7 +34,7 @@
  * takes one non-interactively: it is visible in the process list for the second the init runs.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -138,6 +140,57 @@ const checkSettings = (root) => {
   return gaps.length > 0 ? `${SETTINGS_FILE} lacks ${gaps.join(", ")}` : null;
 };
 
+/**
+ * The tracked memory files that still hold ciphertext on disk. transcrypt decrypts on checkout,
+ * so a configured clone has none, unless its worktree was checked out without the smudge filter.
+ */
+const _stillEncrypted = ({ root, git, isEncrypted, memoriesPath }) =>
+  git("ls-files", "-z", "--", memoriesPath)
+    .split("\0")
+    .filter((file) => file !== "" && existsSync(path.join(root, file)))
+    .filter((file) => isEncrypted(readFileSync(path.join(root, file), "utf8")));
+
+/**
+ * A git command run in `root` with `prefix` first on PATH, `input` on its stdin; its trimmed
+ * stdout. Throws when git cannot start, or on a non-zero exit, naming the command and its stderr.
+ * `--refresh` exits 1 on any stat-dirty file, which is what it reports, not a failure.
+ */
+const _gitWithPath = ({ root, args, prefix, input }) => {
+  const PATH = prefix === "." ? process.env.PATH : [prefix, process.env.PATH].filter(Boolean).join(path.delimiter);
+  const result = spawnSync("git", args, { cwd: root, encoding: "utf8", input, env: { ...process.env, PATH } });
+  if (result.error) throw new Error(`git ${args[0]} could not start: ${result.error.message}`);
+  if (result.status !== 0 && !args.includes("--refresh")) {
+    throw new Error(`git ${args[0]} failed: ${(result.stderr ?? "").trim() || `exit ${result.status}`}`);
+  }
+  return (result.stdout ?? "").trim();
+};
+
+/**
+ * Checks `files` out again, so transcrypt's smudge decrypts them; null when done, else what went
+ * wrong. A checkout skips a file whose stat matches the index, so each is deleted first, and its
+ * ciphertext is written back if the checkout fails. The paths reach git on stdin: a memory of a
+ * few hundred facts outgrows a Windows command line.
+ */
+const _decryptInPlace = ({ root, files, bash }) => {
+  // git runs transcrypt's filters through `sh`, which Git Bash's folder holds on Windows.
+  const withShell = (args, input) => _gitWithPath({ root, args, prefix: path.dirname(bash), input });
+  if (withShell(["status", "--porcelain", "--untracked-files=no", "--", MEMORY_DIR])) {
+    return `commit or stash your changes in ${MEMORY_DIR} first`;
+  }
+  const ciphertext = new Map(files.map((file) => [file, readFileSync(path.join(root, file))]));
+  for (const file of files) rmSync(path.join(root, file));
+  try {
+    withShell(["checkout", "--pathspec-from-file=-", "--pathspec-file-nul"], files.join("\0"));
+  } catch (error) {
+    for (const [file, bytes] of ciphertext) {
+      if (!existsSync(path.join(root, file))) writeFileSync(path.join(root, file), bytes);
+    }
+    return `could not decrypt the memory files (${error.message.split(/\r?\n/)[0]})`;
+  }
+  withShell(["update-index", "-q", "--refresh"]);
+  return null;
+};
+
 const run = async () => {
   const { commonDir: findCommonDir, git, gitOrNull } = await import("./_lib/git.mjs");
   const { readLocalEnv } = await import("../_lib/localEnv.mjs");
@@ -173,6 +226,17 @@ const run = async () => {
   if (configured) {
     if (key !== null && key !== gitOrNull("config", "--get", "transcrypt.password")) {
       missing.push("MEMORY_KEY in .env.local is not the key this clone was set up with");
+    } else {
+      const { isEncrypted, MEMORIES_PATH } = await import("./_lib/encryptedMemory.mjs");
+      const files = _stillEncrypted({ root, git, isEncrypted, memoriesPath: MEMORIES_PATH });
+      const bash = files.length > 0 ? findBash(git) : null;
+      if (files.length > 0 && bash === null) {
+        missing.push("Git Bash not found next to git; transcrypt needs it");
+      } else if (files.length > 0) {
+        const failure = _decryptInPlace({ root, files, bash });
+        if (failure === null) done.push("memory files decrypted in this worktree");
+        else missing.push(failure);
+      }
     }
   } else if (key === null) {
     missing.push("add MEMORY_KEY to .env.local (see .env.example), then rerun pnpm install");

@@ -1,6 +1,6 @@
 import type { Doc, Id } from "@convex/_generated/dataModel";
 import type { MutationCtx } from "@convex/procedures";
-import { fromStockUnit, isUnit, stockUnitOf, type RecipeUnit, type Unit } from "@shared/ingredients";
+import { fromStockUnit, isUnit, NOTHING_LEFT, stockUnitOf, toStockUnit, type RecipeUnit, type Unit } from "@shared/ingredients";
 import { MEAL_SLOTS } from "@shared/mealSlots";
 
 import { cascadeDelete } from "../cascade";
@@ -58,9 +58,6 @@ export type LineCounts = {
   /** Lines that put something on the grocery list. */
   toBuy: number;
 };
-
-/** Under this, a remainder is float noise from a conversion rather than something to buy. */
-const NOTHING_LEFT = 1e-9;
 
 /**
  * The (ingredient, unit) pair a shopper's "already in the kitchen" tick is keyed by — the recipe's
@@ -122,16 +119,27 @@ const _split = (need: Need, ingredient: LineIngredient, stock: Stock): Split => 
 /**
  * What to buy for a line, in the unit the household shops in — or nothing.
  *
- * A pinch is bought at the ingredient's own `defaultQuantity`: you buy a jar of thyme, not the 1 tsp
- * of it the recipe asks for. An unmeasured line is bought in the recipe's words, because that is the
- * only unit it has — unless those words are a unit no shop sells (`slice` of a row that has no slice
- * weight), and then it is bought like a pinch: one loaf, and the slices come with it. Everything
- * else converts out of the stock unit, where `pcs` rounds up.
+ * A pinch the kitchen lacks buys its own amount, converted like a measured line: 1 tsp of cinnamon
+ * lists 2.5 g, not a 40 g pot (issue 53). One it cannot measure — no density, or a herb counted in
+ * pieces — buys the ingredient's `defaultQuantity`, a jar. An unmeasured line is bought in the
+ * recipe's words, because that is the only unit it has — unless those words are a unit no shop sells
+ * (`slice` of a row that has no slice weight), and then it is bought like a jar: one loaf, and the
+ * slices come with it. Everything else converts out of the stock unit, where `pcs` rounds up.
+ *
+ * @limitation Three plates of 1 tsp of thyme list 1 tsp, not 3: the first pinch makes thyme present
+ * (see `syncMealLines`), and presence covers the others. Accepted: the pot bought is the same, and
+ * making each pinch count would move `availableStock` and `heirOf` with it.
  */
 const _toBuy = ({ need, ingredient }: MealLine, split: Split): { quantity: number; unit: Unit } | null => {
   if (split.covered) return null;
 
-  if (need.kind === "pinch") return { quantity: ingredient.defaultQuantity, unit: ingredient.defaultUnit };
+  if (need.kind === "pinch") {
+    const amount = need.unit === "pcs" ? undefined : toStockUnit(need.quantity, need.unit, ingredient);
+
+    return amount === undefined
+      ? { quantity: ingredient.defaultQuantity, unit: ingredient.defaultUnit }
+      : { quantity: fromStockUnit(amount, ingredient), unit: ingredient.defaultUnit };
+  }
   if (need.kind === "unmeasured") {
     return isUnit(need.unit)
       ? { quantity: need.quantity, unit: need.unit }
@@ -292,10 +300,11 @@ export const syncMealLines = async (
     /**
      * A pinch bought once is a pinch the kitchen has, for every plate after it.
      *
-     * Presence is the whole of a pinch's arithmetic, so the jar that lands on the list has to make
-     * the ingredient present — otherwise each plate asking for thyme finds none and buys another
-     * jar, and a week of three such plates orders three. Recorded at `0`: it is a jar nothing has
-     * measured, which is exactly what a `Stock` key with nothing behind it means.
+     * Presence is the whole of a pinch's arithmetic, so the pinch that lands on the list — its own
+     * amount, or a jar when it cannot be measured (`_toBuy`) — has to make the ingredient present.
+     * Otherwise each plate asking for thyme finds none and buys again. Recorded at `0`: nothing here
+     * measured it, which is exactly what a `Stock` key with nothing behind it means. A measured line
+     * later in the week finds that 0 and lists its own amount: 1 tsp then 2 tbsp of oil is 35 ml.
      */
     if (line.need.kind === "pinch" && !stock.has(line.need.ingredientId)) {
       stock.set(line.need.ingredientId, 0);
