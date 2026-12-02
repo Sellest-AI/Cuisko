@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "sessions": [
+    "2026-12-02T19:23:46.969Z"
+  ],
+  "reads": {
+    "grocery-list-adds": {
+      "count": 1,
+      "last": "2026-12-02T19:23:52.185Z"
+    },
+    "ingredient-repair-and-bad-links": {
+      "count": 1,
+      "last": "2026-12-02T19:24:27.800Z"
+    },
+    "memory-encryption-key": {
+      "count": 1,
+      "last": "2026-12-02T20:46:34.993Z"
+    },
+    "prod-data-access": {
+      "count": 1,
+      "last": "2026-12-02T19:23:52.185Z"
+    }
+  }
+}
