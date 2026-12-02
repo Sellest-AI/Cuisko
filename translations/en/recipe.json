@@ -22,9 +22,9 @@
     "menu_source": "Open the original",
     "menu_verify": "Fix the recipe",
     "menu_verifying": "Checking the recipe…",
-    "menu_images": "Regenerate the images",
-    "menu_images_regenerating": "Generating the images…",
-    "menu_images_failed": "Images failed, try again"
+    "menu_images": "Regenerate images",
+    "menu_images_regenerating": "Generating…",
+    "menu_images_failed": "Images failed"
   },
   "Overview": {
     "utensils": "Utensils",
